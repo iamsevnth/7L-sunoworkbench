@@ -51,7 +51,7 @@ describe("Rephrase (no AI)", () => {
   });
 
   it("keeps every musical choice: same phrases, same final-drop change, same vocal details (Codex review)", () => {
-    const vocalBody = (t: string) => /(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Topline features) ([^.]*)\./.exec(t)?.[1];
+    const vocalBody = (t: string) => /(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Vocals feature|Topline features) ([^.]*)\./.exec(t)?.[1];
     for (const brief of BRIEFS) {
       for (const seed of [1, 7, 42]) {
         for (const p of generateStylesPrompts(brief, { count: 2, seed }).prompts) {
@@ -88,7 +88,7 @@ describe("Rephrase (no AI)", () => {
   });
 
   it("is off for a pasted prompt that Fix mode kept", () => {
-    const pasted = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts[0].styles;
+    const pasted = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7, length: "detailed" }).prompts[0].styles;
     const kept = generateStylesPrompts(pasted, { count: 1, seed: 7, mode: "rewrite" }).prompts[0];
     if (kept.fixStrategy && kept.fixStrategy !== "recompiled") {
       assert.equal(canRephrase(kept), false);
@@ -103,7 +103,7 @@ describe("Reword with your own assistant", () => {
   it("the request carries the rules and the prompt", () => {
     const req = assistantRequest(p);
     assert.match(req, /"150 BPM"/);
-    assert.match(req, /Write between 800 and 975 characters/);
+    assert.match(req, /Write between 400 and 600 characters/);
     assert.ok(req.endsWith(p.styles));
   });
 

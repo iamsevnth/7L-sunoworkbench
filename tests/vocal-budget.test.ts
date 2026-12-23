@@ -10,13 +10,13 @@ import { PromptCandidate } from "../src/lib/suno/types.ts";
 
 const SEEDS = [1, 7, 42, 99, 500];
 const VOCAL_SENTENCE =
-  /(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Topline features)[^.]*\./;
+  /(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Vocals feature|Topline features|Delivered as|Fronted by|Carried by)[^.]*\./;
 
 function promptsFor(brief: string): PromptCandidate[] {
   return SEEDS.flatMap((seed) => generateStylesPrompts(brief, { count: 3, seed }).prompts);
 }
 
-// The native pipeline (bass, rap and club genres, among others) puts the voice in the opening clause: ", with female lead vocal, ...".
+// The native pipeline puts the voice in a prose vocal sentence or ", with <vocal>".
 const NATIVE_VOCAL_CLAUSE = /,\s+with\s+([^.]*)\./;
 const vocalOf = (p: PromptCandidate) => p.styles.match(VOCAL_SENTENCE)?.[0] ?? p.styles.match(NATIVE_VOCAL_CLAUSE)?.[1] ?? "";
 
@@ -35,7 +35,7 @@ describe("vocal share of the Styles prompt", () => {
         assert.ok(vocal, p.styles);
         assert.equal(p.plan.vocals.detail, "compact");
         assert.ok(vocal.length <= VOCAL_BUDGET.compact, `${vocal.length}: ${vocal}`);
-        assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS, `${p.characters}`);
+        assert.ok(p.characters >= 400 && p.characters <= 600, `${p.characters}`);
       }
     });
   }

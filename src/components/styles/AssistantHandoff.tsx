@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { PromptCandidate } from "../../lib/suno/types.ts";
 import { assistantRequest, checkAssistantAnswer } from "../../lib/ai/handoff.ts";
-import type { AiCheck } from "../../lib/ai/check.ts";
+import type { AiCheck, AiRewriteMode } from "../../lib/ai/check.ts";
 import { copyToClipboard } from "../../lib/browser/clipboard.ts";
 import Icon from "../icons/Icon.tsx";
 
@@ -17,23 +17,28 @@ export default function AssistantHandoff({ prompt: base, styles, onUse }: {
   /** The wording the card shows now (original, rephrased or an earlier answer); this is what gets reworded. */
   styles: string;
   /** Shows the checked answer as this card's wording. */
-  onUse: (text: string) => void;
+  onUse: (text: string, mode: AiRewriteMode) => void;
 }) {
   // The request and the check both use the wording on screen, so Copy Request matches what the user sees.
   const prompt = styles === base.styles ? base : { ...base, styles };
+  const [mode, setMode] = useState<AiRewriteMode>("polish");
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState<"" | "ok" | "blocked">("");
   const [check, setCheck] = useState<AiCheck | null>(null);
   const answerId = useId();
-  // A check is for the wording it was made against; new wording on the card needs a new check.
-  useEffect(() => setCheck(null), [styles]);
+  // A check is for the wording and mode it was made against; new wording or mode needs a new check.
+  useEffect(() => setCheck(null), [styles, mode]);
 
   async function copyRequest() {
-    setCopied((await copyToClipboard(assistantRequest(prompt))) ? "ok" : "blocked");
+    setCopied((await copyToClipboard(assistantRequest(prompt, prompt.styles, mode))) ? "ok" : "blocked");
   }
 
   function checkAnswer() {
-    setCheck(answer.trim() ? checkAssistantAnswer(answer, prompt, base) : { ok: false, text: "", problems: ["paste the assistant's answer first"] });
+    setCheck(
+      answer.trim()
+        ? checkAssistantAnswer(answer, prompt, base, mode)
+        : { ok: false, text: "", problems: ["paste the assistant's answer first"] }
+    );
   }
 
   return (
@@ -42,14 +47,46 @@ export default function AssistantHandoff({ prompt: base, styles, onUse }: {
         <span className="inline-flex items-center gap-1 rounded-full bg-[var(--tile-violet-fg)] px-2 py-0.5 text-[11px] font-semibold text-white">
           <Icon name="sparkles" size={12} /> AI
         </span>
-        Reword with your own AI assistant (Leo, Copilot, ChatGPT…)
+        Polish or reword with your own AI assistant (ChatGPT, Claude, Copilot, Leo…)
       </summary>
       <div className="flex flex-col gap-3 px-3 pb-3">
         <p className="m-0 leading-relaxed">
           Works in any browser. The Workbench sends nothing: you copy a request, paste it into the assistant you choose, and paste
           its answer back here. <strong className="text-[var(--fg)]">What you paste into an assistant goes to that company's service</strong>{" "}
-          (Brave, Microsoft, OpenAI…), unless it runs a model on your own computer.
+          (Brave, Microsoft, OpenAI, Anthropic…), unless it runs a model on your own computer.
         </p>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="AI rewrite mode">
+          <button
+            type="button"
+            aria-pressed={mode === "polish"}
+            onClick={() => { setMode("polish"); setCopied(""); }}
+            className={`h-7 px-2.5 rounded-[var(--r-md)] border text-[11px] font-medium transition-colors ${
+              mode === "polish"
+                ? "border-[var(--tile-violet-fg)] bg-[var(--tile-violet-fg)] text-white"
+                : "border-[var(--border)] text-[var(--fg)] hover:bg-[var(--bg-subtle)]"
+            }`}
+          >
+            v6.1 Producer Polish
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "strict"}
+            onClick={() => { setMode("strict"); setCopied(""); }}
+            className={`h-7 px-2.5 rounded-[var(--r-md)] border text-[11px] font-medium transition-colors ${
+              mode === "strict"
+                ? "border-[var(--tile-violet-fg)] bg-[var(--tile-violet-fg)] text-white"
+                : "border-[var(--border)] text-[var(--fg)] hover:bg-[var(--bg-subtle)]"
+            }`}
+          >
+            Strict Reword
+          </button>
+          <span className="text-[11px] text-[var(--fg-muted)]">
+            {mode === "polish"
+              ? "Natural v6.1 producer prose with your brief & Exclude context; still checks BPM, length, brief anchors, and genre safety."
+              : "Rewords sentence structure only; keeps 80%+ of the exact original detail words and blocks added sounds."}
+          </span>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-[var(--fg)]">1.</span>
@@ -84,7 +121,7 @@ export default function AssistantHandoff({ prompt: base, styles, onUse }: {
                 AI wording from your assistant · passed the Workbench checks · {check.text.length} characters
               </p>
               <div>
-                <button type="button" className={`${BTN} font-semibold`} onClick={() => onUse(check.text)}>Use This Wording</button>
+                <button type="button" className={`${BTN} font-semibold`} onClick={() => onUse(check.text, mode)}>Use This Wording</button>
               </div>
             </div>
           )}

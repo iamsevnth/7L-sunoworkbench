@@ -1,4 +1,6 @@
 import type { HistoryEntry, HistoryPromptItem } from "../suno/types.ts";
+import { isValidPromptLength } from "../suno/limits.ts";
+import { isSunoModelTarget } from "../suno/v6.ts";
 
 /**
  * Browser storage for the Styles Compiler. Everything read back is validated, because storage
@@ -62,7 +64,7 @@ function toHistoryPrompt(v: unknown): HistoryPromptItem | null {
     score: isNumber(v.score) ? v.score : 0,
   };
   // Optional fields are copied only when present, so a stored entry reads back unchanged.
-  for (const key of ["primaryGenre", "secondaryGenre", "accentGenre", "recipeId"] as const) {
+  for (const key of ["primaryGenre", "secondaryGenre", "accentGenre", "recipeId", "archetypeLabel"] as const) {
     if (isString(v[key])) item[key] = v[key];
   }
   return item;
@@ -80,9 +82,10 @@ function toHistoryEntry(v: unknown): HistoryEntry | null {
     brief: v.brief,
     seed: isNumber(v.seed) ? v.seed : 0,
     profileEnabled: typeof v.profileEnabled === "boolean" ? v.profileEnabled : true,
-    // Settings recorded with the entry (v5.6.0+, v5.8.0+) survive a reload and an export.
+    // Settings recorded with the entry survive a reload and an export.
     ...(typeof v.instrumentalDefault === "boolean" ? { instrumentalDefault: v.instrumentalDefault } : {}),
-    ...(v.promptLength === "detailed" || v.promptLength === "tight" ? { promptLength: v.promptLength } : {}),
+    ...(isValidPromptLength(v.promptLength) ? { promptLength: v.promptLength } : {}),
+    ...(isSunoModelTarget(v.modelTarget) ? { modelTarget: v.modelTarget } : {}),
     prompts,
   };
 }

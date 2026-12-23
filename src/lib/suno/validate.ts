@@ -155,7 +155,7 @@ export function isStructurallyUnique(
     if (semanticDistance(plan, peer) < 2) return false;
   }
   for (const p of peerTexts) {
-    if (structuredSimilarity(styles, p) > 0.94) return false;
+    if (structuredSimilarity(styles, p) > 0.74) return false;
   }
   return true;
 }
@@ -188,7 +188,7 @@ export function scorePrompt(styles: string, plan: SonicPlan, gates: HardGates): 
   score += Math.round(briefFaithfulness(styles, plan) * 8);
   score += gates.noContradictions === false ? -15 : 4;
   const sentences = styles.split(/(?<=\.)\s+/).filter(Boolean).length;
-  score += sentences >= 4 && sentences <= 8 ? 5 : 2;
+  score += sentences >= 3 && sentences <= 8 ? 5 : 2;
   score += gates.uniqueness ? 6 : 0;
   score += gates.characterRange ? 5 : 0;
   score += gates.protectedReferences ? 5 : 0;

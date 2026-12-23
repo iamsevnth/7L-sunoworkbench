@@ -44,7 +44,7 @@ test.describe('Every page', () => {
   }
 });
 
-test('Styles Compiler generates three 800–975 character prompts that keep the brief’s BPM', async ({
+test('Styles Compiler defaults to v6.1 Pro Focused (400–600 chars) and keeps the brief’s BPM', async ({
   page,
 }) => {
   await page.goto(ROUTE_PATHS.styles);
@@ -59,9 +59,10 @@ test('Styles Compiler generates three 800–975 character prompts that keep the 
   for (const text of await headings.allTextContents()) {
     expect(text).toContain('BPM: 78');
     const total = Number(/Total Characters: (\d+)/.exec(text)?.[1]);
-    expect(total).toBeGreaterThanOrEqual(800);
-    expect(total).toBeLessThanOrEqual(975);
+    expect(total).toBeGreaterThanOrEqual(400);
+    expect(total).toBeLessThanOrEqual(600);
   }
+  await expect(page.getByTestId('model-badge')).toHaveText(['v6.1 Pro', 'v6.1 Pro', 'v6.1 Pro']);
 });
 
 test('Brief Check flags a conflicting brief, and variants name what changed', async ({ page }) => {
@@ -88,7 +89,8 @@ const mockLanguageModel = (availability: string) => {
       prompt: async (text: string) => {
         const w = window as unknown as { __aiCalls: number };
         w.__aiCalls++;
-        return w.__aiCalls === 1 ? text.split(/(?<=\.)\s+/).reverse().join(' ') : 'No drums, avoid bass.';
+        const body = text.replace(/^Brief:[\s\S]*?\nCompiled blueprint:\s*/, '');
+        return w.__aiCalls === 1 ? body.split(/(?<=\.)\s+/).reverse().join(' ') : 'No drums, avoid bass.';
       },
       destroy() {},
     }),
@@ -135,11 +137,15 @@ test('AI turns on only after the user agrees, and AI wording is labeled and chec
   // AI rewords the wording on screen: after Rephrase, that is the rephrased text (the stand-in reverses its sentences).
   await page.getByTestId('rephrase').first().click();
   const shown = (await page.getByTestId('prompt-text').first().textContent()) ?? '';
-  await first.getByRole('button', { name: 'Reword with AI' }).click();
+  await expect(first.getByRole('button', { name: 'v6.1 Producer Polish' })).toHaveAttribute('aria-pressed', 'true');
+  await first.getByRole('button', { name: 'Polish with AI' }).click();
   await expect(first.getByTestId('ai-accepted')).toContainText('AI wording · passed the Workbench checks');
   await expect(first.getByTestId('ai-accepted')).toContainText(shown.split(/(?<=\.)\s+/).reverse().join(' '));
-  await first.getByRole('button', { name: 'Reword with AI Again' }).click();
+  await first.getByRole('button', { name: 'Polish with AI Again' }).click();
   await expect(first.getByTestId('ai-rejected')).toContainText('discarded');
+  // Switching to Strict Reword updates the action button label cleanly.
+  await first.getByRole('button', { name: 'Strict Reword' }).click();
+  await expect(first.getByRole('button', { name: 'Reword with AI' })).toBeVisible();
   results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
 
@@ -157,11 +163,11 @@ test('AI asks again before the browser downloads its model', async ({ page }) =>
   await page.getByLabel('Your Creative Brief').fill('Dark melodic dubstep at 150 BPM, female lead vocal, cinematic strings');
   await page.getByRole('button', { name: 'Generate Styles' }).click();
   const first = page.getByTestId('ai-reword').first();
-  await first.getByRole('button', { name: 'Reword with AI' }).click();
+  await first.getByRole('button', { name: 'Polish with AI' }).click();
   await expect(first.getByTestId('ai-download-confirm')).toBeVisible();
   await first.getByRole('button', { name: 'Cancel' }).click();
   expect(await page.evaluate(() => (window as unknown as { __aiCalls: number }).__aiCalls)).toBe(0);
-  await first.getByRole('button', { name: 'Reword with AI' }).click();
+  await first.getByRole('button', { name: 'Polish with AI' }).click();
   await first.getByRole('button', { name: 'Download Model and Reword' }).click();
   await expect(first.getByTestId('ai-accepted')).toBeVisible();
 });
@@ -198,13 +204,13 @@ test('After one model download, no other result asks again; AI can be turned off
   await page.getByRole('button', { name: 'Generate Styles' }).click();
   const cards = page.getByTestId('ai-reword');
   // Open the download question on two results, then agree on the first: the second closes.
-  await cards.nth(2).getByRole('button', { name: 'Reword with AI' }).click();
+  await cards.nth(2).getByRole('button', { name: 'Polish with AI' }).click();
   await expect(cards.nth(2).getByTestId('ai-download-confirm')).toBeVisible();
-  await cards.nth(0).getByRole('button', { name: 'Reword with AI' }).click();
+  await cards.nth(0).getByRole('button', { name: 'Polish with AI' }).click();
   await cards.nth(0).getByRole('button', { name: 'Download Model and Reword' }).click();
   await expect(cards.nth(2).getByTestId('ai-download-confirm')).toHaveCount(0);
   await expect(cards.nth(0).getByTestId('ai-accepted')).toBeVisible();
-  await cards.nth(1).getByRole('button', { name: 'Reword with AI' }).click();
+  await cards.nth(1).getByRole('button', { name: 'Polish with AI' }).click();
   await expect(cards.nth(1).getByTestId('ai-download-confirm')).toHaveCount(0);
   await expect(cards.nth(1).getByTestId('ai-rejected')).toBeVisible();
 
@@ -277,25 +283,51 @@ test('The offline file runs from disk with no network requests', async ({ page }
   expect(problems).toEqual([]);
 });
 
-test('Prompt Length: Tight prompts are 600–850 characters and report their vocal share', async ({ page }) => {
+test('Model Target and Prompt Length: v6.1 Wild auto-selects Wild (280–460) and Expanded fills 600–900 with vocal caps', async ({ page }) => {
   await page.goto(ROUTE_PATHS.styles);
+  const models = page.getByTestId('model-target-choice');
   const lengths = page.getByTestId('length-choice');
-  await expect(lengths.getByRole('radio', { name: /Detailed/ })).toBeChecked();
-  await lengths.getByText('Tight').click();
-  await expect(lengths.getByRole('radio', { name: /Tight/ })).toBeChecked();
-  await page.getByLabel('Your Creative Brief').fill('melodic dubstep, emotional, female vocals with breathy verses and belted chorus peaks');
+  await expect(models.getByRole('radio', { name: /v6\.1 Pro/ })).toBeChecked();
+  await expect(lengths.getByRole('radio', { name: /Focused/ })).toBeChecked();
+
+  // Selecting v6.1 Wild auto-aligns length to Wild (280–460).
+  await models.getByText('v6.1 Wild').click();
+  await expect(models.getByRole('radio', { name: /v6\.1 Wild/ })).toBeChecked();
+  await expect(lengths.getByRole('radio', { name: /Wild/ })).toBeChecked();
+
+  await page.getByLabel('Your Creative Brief').fill('future bass, emotional, female vocals with breathy verses and belted chorus peaks');
   await page.getByRole('button', { name: 'Generate Styles' }).click();
   const titles = page.getByRole('heading', { name: /Seed #: \d+ \| BPM: \d+/ });
   await expect(titles).toHaveCount(3);
   for (const text of await titles.allTextContents()) {
     const total = Number(/Total Characters: (\d+)/.exec(text)?.[1]);
+    expect(total).toBeGreaterThanOrEqual(280);
+    expect(total).toBeLessThanOrEqual(460);
+  }
+  await expect(page.getByTestId('model-badge')).toHaveText(['v6.1 Wild', 'v6.1 Wild', 'v6.1 Wild']);
+  const wildLineages = await page.getByTestId('lineage-badge').allTextContents();
+  expect(new Set(wildLineages).size).toBe(3);
+  for (const report of await page.getByTestId('length-report').allTextContents()) {
+    expect(report).toMatch(/^Wild · \d+ characters · vocals (\d+)% \(cap 28%\)$/);
+    expect(Number(/vocals (\d+)%/.exec(report)?.[1])).toBeLessThanOrEqual(28);
+  }
+
+  // Switching to Expanded fills 600–900 characters.
+  await lengths.getByText('Expanded').click();
+  await expect(lengths.getByRole('radio', { name: /Expanded/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Generate Styles' }).click();
+  for (const text of await titles.allTextContents()) {
+    const total = Number(/Total Characters: (\d+)/.exec(text)?.[1]);
     expect(total).toBeGreaterThanOrEqual(600);
-    expect(total).toBeLessThanOrEqual(850);
+    expect(total).toBeLessThanOrEqual(900);
   }
   for (const report of await page.getByTestId('length-report').allTextContents()) {
-    expect(report).toMatch(/^Tight · \d+ characters · vocals (\d+)% \(cap 15%\)$/);
-    expect(Number(/vocals (\d+)%/.exec(report)?.[1])).toBeLessThanOrEqual(15);
+    expect(report).toMatch(/^Expanded · \d+ characters · vocals (\d+)% \(cap 25%\)$/);
+    expect(Number(/vocals (\d+)%/.exec(report)?.[1])).toBeLessThanOrEqual(25);
   }
+
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
 });
 
 test('140 UKG Dubstep carries the tempo in its name, with no separate BPM', async ({ page }) => {

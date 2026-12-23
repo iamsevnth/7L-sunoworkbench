@@ -5,7 +5,8 @@ import { genreNamesLongestFirst, matchGenre } from "./ontology.ts";
 import { extractBriefPhrases } from "./brief.ts";
 import { GENERAL_SUB, NATIVE_SUBS } from "./native/catalog.ts";
 import { labelOf, nativeCovers, nativeHits } from "./native/compose.ts";
-import { NativeRoute, ParsedInput, PromptLength, VocalPreferences } from "./types.ts";
+import { NativeRoute, ParsedInput, PromptLength, SunoModelTarget, VocalPreferences } from "./types.ts";
+import { modelProfile, normalizeModelTarget } from "./v6.ts";
 import { extractConstraintIntent, parseTempoIntent, parseKeyIntent, parseMeterIntent, parseArrangementCues } from "./intent.ts";
 import { briefTempoGenreTargets, inTempoWindow, namesTempoGenre, parseFormTempoGenres } from "./tempo-genre.ts";
 
@@ -149,8 +150,10 @@ export function parseUserInput(
     variationMode?: "precision" | "exploration" | "ab";
     /** The Instrumental toggle: a brief that never mentions vocals stays instrumental. */
     instrumentalDefault?: boolean;
-    /** Detailed (800–975) or Tight (600–850) prompts. */
+    /** Target length window (wild, focused, expanded, or legacy tight/detailed). */
     length?: PromptLength;
+    /** Target Suno model (v6.1, v6.1-wild, v6-mini). */
+    modelTarget?: SunoModelTarget;
   }
 ): ParsedInput {
   // Fix mode re-reads the compiler's own output; its filler sentences are not user intent.
@@ -423,6 +426,9 @@ export function parseUserInput(
     );
   }
 
+  const modelTarget = normalizeModelTarget(options?.modelTarget);
+  const resolvedLength = options?.length ?? modelProfile(modelTarget).defaultLength;
+
   return {
     // The brief as written (genre spellings included), for the Fidelity Inspector and the brief-word checks.
     raw: sourceText === text ? instrumentText : dropMismatchedCompiled(sourceText, finalGenres),
@@ -439,7 +445,8 @@ export function parseUserInput(
         ? [`Tempo-named genres ("140 UKG Dubstep", "140 Bass") carry their number only at 135–145 BPM, so at ${bpm} BPM they are written without it ("UKG", "UK bass").`]
         : []),
     ],
-    length: options?.length,
+    length: resolvedLength,
+    modelTarget,
     scenes: phrases.scenes,
     textures: phrases.textures,
     instrumentPhrases: phrases.instrumentPhrases,

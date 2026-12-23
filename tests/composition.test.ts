@@ -125,7 +125,7 @@ describe("three-genre brief", () => {
 
   it("stays inside the window with no stray capitals", () => {
     for (const p of prompts) {
-      assert.ok(p.styles.length >= MIN_CHARS && p.styles.length <= MAX_CHARS);
+      assert.ok(p.styles.length >= 400 && p.styles.length <= 600);
       assert.deepEqual(p.styles.match(/[,;:]\s+[A-Z][a-z]+/g) ?? [], [], p.styles);
     }
   });

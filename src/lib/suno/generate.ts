@@ -9,7 +9,7 @@ import { formatTitle, renderStyles, trimKeepingInstruments } from "./render.ts";
 import { lengthWindow } from "./limits.ts";
 import { tempoStatedFor } from "./tempo-genre.ts";
 import { hashString } from "./rng.ts";
-import { GenerateResult, PromptCandidate, PromptLength, SonicPlan } from "./types.ts";
+import { GenerateResult, PromptCandidate, PromptLength, SonicPlan, SunoModelTarget } from "./types.ts";
 import { allHardGatesPass, criticalGatesPass, validatePrompt } from "./validate.ts";
 
 export function generateStylesPrompts(
@@ -23,8 +23,10 @@ export function generateStylesPrompts(
     variationMode?: "precision" | "exploration" | "ab";
     /** Instrumental toggle: keep a brief that never mentions vocals instrumental. */
     instrumentalDefault?: boolean;
-    /** Detailed (800–975, the default) or Tight (600–850) prompts. */
+    /** Target length window (wild, focused, expanded, or legacy tight/detailed). */
     length?: PromptLength;
+    /** Target Suno model (v6.1, v6.1-wild, v6-mini). */
+    modelTarget?: SunoModelTarget;
   } = {}
 ): GenerateResult {
   const parsed = parseUserInput(input, {
@@ -33,7 +35,8 @@ export function generateStylesPrompts(
     mode: options.mode,
     variationMode: options.variationMode,
     instrumentalDefault: options.instrumentalDefault,
-    length: options.mode === "rewrite" ? undefined : options.length,
+    length: options.mode === "rewrite" ? (options.length ?? "detailed") : options.length,
+    modelTarget: options.modelTarget,
   });
 
   const abMode = options.variationMode === "ab" && options.mode !== "rewrite";
@@ -68,9 +71,12 @@ export function generateStylesPrompts(
       const current = original.native?.sections.bass?.[0] ?? original.bass[0] ?? "";
       // A/B may swap only the bass articulation. Test each option against the
       // existing character, exclusion, bleed and semantic gates before using it.
-      const alternatives = nativeBank
-        ? nativeBank.bass.filter(x => x !== current && !phraseExcluded(x, parsed.exclusions))
-        : original.bass.filter(x => x !== current && !phraseExcluded(x, parsed.exclusions));
+      const rawAlts = [
+        ...(original.native?.prose?.bassAction ?? []),
+        ...(nativeBank?.bass ?? []),
+        ...original.bass,
+      ];
+      const alternatives = [...new Set(rawAlts)].filter(x => x && x !== current && !phraseExcluded(x, parsed.exclusions));
       let second: PromptCandidate | null = null;
       for (const replacement of alternatives) {
         const modifiedBass = [replacement, ...(original.native?.sections.bass ?? original.bass).filter(x => x !== replacement && x !== current)];
@@ -110,7 +116,7 @@ export function generateStylesPrompts(
       continue;
     }
     if (options.mode === "rewrite" && i === 0) {
-      const sourcePlan = buildPlans(parsed, seed, 1, { variantIndex: 0 })[0];
+      const sourcePlan = buildPlans(parsed, seed, 1, { variantIndex: 0, baseSeed: seed })[0];
       // The user's own prompt follows the tempo-named genre rules too ("140 BPM 140 UKG" becomes "140 UKG Dubstep");
       // repairExistingPrompt applies them before fitting the length, so the fitted text is what ships.
       const sourceEdit = repairExistingPrompt(input, sourcePlan);
@@ -148,6 +154,7 @@ export function generateStylesPrompts(
         forceDiversity: attempt > 0 || i > 0,
         diversityRank: i,
         attempt,
+        baseSeed: seed,
       })[0];
 
       let styles = renderStyles(plan);
