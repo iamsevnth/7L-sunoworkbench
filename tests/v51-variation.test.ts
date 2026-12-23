@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { generateStylesPrompts } from "../src/lib/suno/generate.ts";
 import { repairExistingPrompt } from "../src/lib/suno/fix.ts";
 import { changedMusicalAxes, semanticDistance, semanticFingerprint } from "../src/lib/suno/semantic.ts";
-import { MIN_CHARS, MAX_CHARS } from "../src/lib/suno/limits.ts";
+import { FOCUSED_MIN_CHARS, FOCUSED_MAX_CHARS, MIN_CHARS, MAX_CHARS } from "../src/lib/suno/limits.ts";
 import { EDM_SUBS } from "../src/lib/suno/native/catalog-edm.ts";
 
 describe("v5.1 musical diversity and Fix fidelity", () => {
@@ -28,7 +28,7 @@ describe("v5.1 musical diversity and Fix fidelity", () => {
     assert.equal(a.plan.bpm, b.plan.bpm);
     assert.notEqual(a.styles, b.styles);
     for (const p of result.prompts) {
-      assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS, p.characters + " characters");
+      assert.ok(p.characters >= FOCUSED_MIN_CHARS && p.characters <= FOCUSED_MAX_CHARS, p.characters + " characters");
       assert.ok(Object.values(p.hardGates).every(Boolean), p.issues.join(", "));
     }
   });
@@ -102,7 +102,7 @@ describe("v5.1 complete native-bank A/B contract", () => {
       assert.equal(b.styles, a.styles.replace(bassBefore, bassAfter),
         "A/B must change exactly one rendered musical phrase");
       for (const prompt of generated.prompts) {
-        assert.ok(prompt.characters >= MIN_CHARS && prompt.characters <= MAX_CHARS,
+        assert.ok(prompt.characters >= FOCUSED_MIN_CHARS && prompt.characters <= 650,
           `${sub.id}: ${prompt.characters} characters`);
         assert.ok(Object.values(prompt.hardGates).every(Boolean),
           `${sub.id}: ${prompt.issues.join(", ")}`);

@@ -4,16 +4,16 @@
 
 # Suno Workbench
 
-[![Test and deploy](https://github.com/iamsevnth/suno-workbench/actions/workflows/deploy.yml/badge.svg)](https://github.com/iamsevnth/suno-workbench/actions/workflows/deploy.yml)
-[![README Score](https://github.com/iamsevnth/suno-workbench/actions/workflows/readme-score.yml/badge.svg)](https://github.com/iamsevnth/suno-workbench/actions/workflows/readme-score.yml)
+[![Test and deploy](https://github.com/iamsevnth/7L-sunoworkbench/actions/workflows/deploy.yml/badge.svg)](https://github.com/iamsevnth/7L-sunoworkbench/actions/workflows/deploy.yml)
+[![README Score](https://github.com/iamsevnth/7L-sunoworkbench/actions/workflows/readme-score.yml/badge.svg)](https://github.com/iamsevnth/7L-sunoworkbench/actions/workflows/readme-score.yml)
 
 A free, browser-only toolkit for Suno v6. Suno Workbench creates detailed Styles prompts, repairs existing prompts, audits detectable source-to-output prompt fidelity, rearranges lyrics supplied by the user without inventing lyric words, and includes a locally searchable production guide. Creative content stays in the browser.
 
-**Live Site:** https://sunoworkbench.com  
-**Guide:** https://sunoworkbench.com/guide  
-**Official v5.8.1 Release:** [suno-workbench-sevnthlabs-v5.8.1](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.8.1)  
-**Privacy Policy:** https://sunoworkbench.com/privacy-policy  
-**Security Policy:** [SECURITY.md](SECURITY.md)
+- **Live App:** [sunoworkbench.com](https://sunoworkbench.com/) · [Guide](https://sunoworkbench.com/guide) · [Privacy Policy](https://sunoworkbench.com/privacy-policy)
+- **Latest Release:** [v5.8.1](https://github.com/iamsevnth/7L-sunoworkbench/releases/tag/v5.8.1) (`suno-workbench-sevnthlabs-v5.8.1` standalone HTML + SHA-256)
+- **Release Notes:** [docs/releases/v5.8.1.md](docs/releases/v5.8.1.md)
+- **Security Policy:** [SECURITY.md](SECURITY.md)
+- **Engineering Guide:** [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Features
 
@@ -21,7 +21,7 @@ A free, browser-only toolkit for Suno v6. Suno Workbench creates detailed Styles
 | --- | --- |
 | **Styles Compiler** | Creates one to six 800–975-character Styles prompts from a brief or repairs existing prompts. The **Prompt Fidelity Inspector** audits text-level preservation against the source, including the separate Exclude field; it does not assign musical-quality scores. |
 | **Lyrics Studio** | Rearranges original user-supplied lyrics into a manual or suggested section sequence using planned bar slots, chopping, repetition, verified source spans, local project saves, and optional American-English phonetic conversion. No new lyric words are generated. |
-| **Guide** | Includes current v5.3 getting-started instructions, dedicated Prompt Fidelity Inspector and v5.2 Lyrics Arranger walkthroughs, documented Suno v6 controls, and a separately labeled historical manuscript with searchable recipes and a 59-section sonic encyclopedia. |
+| **Guide** | Includes getting-started instructions, dedicated Prompt Fidelity Inspector and v5.2 Lyrics Arranger walkthroughs, documented Suno v6 controls, and a separately labeled historical manuscript with searchable recipes and a 59-section sonic encyclopedia. |
 | **Offline Build** | Produces a self-contained <code>dist/suno-workbench.html</code> file that runs directly from disk without a server. |
 | **Privacy-First Runtime** | Uses no application server, account system, analytics service, cookies, API keys, or AI API calls. An optional, experimental on-device AI rewording uses Chrome's built-in model on your computer (off by default). |
 
@@ -37,14 +37,14 @@ No installation is required for normal use. Open https://sunoworkbench.com in a 
 
 Requirements:
 
-- Node.js 22 or later
+- Node.js 24 LTS or later (`.nvmrc` is `24`)
 - npm
 - Git
 
 Clone the repository and install the exact dependency versions from <code>package-lock.json</code>:
 
 ```bash
-git clone https://github.com/iamsevnth/suno-workbench.git
+git clone https://github.com/iamsevnth/7L-sunoworkbench.git
 cd suno-workbench
 npm ci
 npm run dev
@@ -72,10 +72,10 @@ Open that file directly in a current desktop browser. The offline builder inline
 
 ### Official v5.8.1 Standalone Download
 
-The official [GitHub v5.8.1 Release](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.8.1) is titled **suno-workbench-sevnthlabs-v5.8.1** and includes the self-contained HTML as a direct **release asset**, not merely the source-code ZIP. It supersedes the immutable v5.8.0, v5.7.1, v5.7.0, v5.6.0, v5.5.0, v5.4.x and v5.3.x offline packages for current downloads.
+The official [GitHub v5.8.1 Release](https://github.com/iamsevnth/7L-sunoworkbench/releases/tag/v5.8.1) is titled **suno-workbench-sevnthlabs-v5.8.1** and includes the self-contained HTML as a direct **release asset**, not merely the source-code ZIP. It supersedes the immutable v5.8.0, v5.7.1, v5.7.0, v5.6.0, v5.5.0, v5.4.x and v5.3.x offline packages for current downloads.
 
-- **[suno-workbench-sevnthlabs-v5.8.1.html](https://github.com/iamsevnth/suno-workbench/releases/download/v5.8.1/suno-workbench-sevnthlabs-v5.8.1.html)** — one-file offline application with the Guide, compiler, Brief Check, Fidelity Inspector, Lyrics Arranger and phonetics.
-- **[SHA-256 checksum](https://github.com/iamsevnth/suno-workbench/releases/download/v5.8.1/suno-workbench-sevnthlabs-v5.8.1.html.sha256)** — allows verification of the downloaded HTML.
+- **[suno-workbench-sevnthlabs-v5.8.1.html](https://github.com/iamsevnth/7L-sunoworkbench/releases/download/v5.8.1/suno-workbench-sevnthlabs-v5.8.1.html)** — one-file offline application with the Guide, compiler, Brief Check, Fidelity Inspector, Lyrics Arranger and phonetics.
+- **[SHA-256 checksum](https://github.com/iamsevnth/7L-sunoworkbench/releases/download/v5.8.1/suno-workbench-sevnthlabs-v5.8.1.html.sha256)** — allows verification of the downloaded HTML.
 
 The standalone file is rebuilt from the validated release commit with `npm run build`, the complete test suite, TypeScript checking and the offline Content Security Policy validator before publication. No installation or account is needed for core offline use; external links to Suno documentation need an internet connection.
 
@@ -324,7 +324,7 @@ Security-sensitive changes should preserve:
 
 The current package version is **5.8.1**. v5.8.1 tightens the checks on AI wording (on-device or from your own assistant): it must fit the chosen length's window, may not add a genre, and stays under the vocal share cap; a brief that names two different tempos through genre names ("138 UKG Dubstep with 142 Bass") is flagged instead of one being picked; wordings restored from a saved session are checked again. See the [v5.8.1 release notes](docs/releases/v5.8.1.md).
 
-v5.8.0 fixed the repeated "140": any two of 140, UKG and Dubstep are written as one phrase, "140 UKG Dubstep", with the tempo as its number (135–145) and no separate BPM; "140 Bass", "Deep 140", "140 Grime" and "140 Halftime" follow the same rule. It adds a **Prompt Length** choice (Detailed 800–975 or Tight 600–850, with vocals capped at 25% or 15% of the characters), **Rephrase · no AI** on every result, and **Reword with your own AI assistant**, a copy-and-paste flow for Brave Leo, Copilot or any assistant, checked before use. Prompts now follow the 2026-11-23 research wording: hook and bass as call and response, what the final drop changes, and two or three mix priorities. See the [v5.8.0 release notes](docs/releases/v5.8.0.md); the official **[v5.8.0 Release](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.8.0)** is titled **suno-workbench-sevnthlabs-v5.8.0**.
+v5.8.0 fixed the repeated "140": any two of 140, UKG and Dubstep are written as one phrase, "140 UKG Dubstep", with the tempo as its number (135–145) and no separate BPM; "140 Bass", "Deep 140", "140 Grime" and "140 Halftime" follow the same rule. It adds a **Prompt Length** choice (Detailed 800–975 or Tight 600–850, with vocals capped at 25% or 15% of the characters), **Rephrase · no AI** on every result, and **Reword with your own AI assistant**, a copy-and-paste flow for Brave Leo, Copilot or any assistant, checked before use. Prompts now follow the 2026-11-23 research wording: hook and bass as call and response, what the final drop changes, and two or three mix priorities. See the [v5.8.0 release notes](docs/releases/v5.8.0.md); the official **[v5.8.0 Release](https://github.com/iamsevnth/7L-sunoworkbench/releases/tag/v5.8.0)** is titled **suno-workbench-sevnthlabs-v5.8.0**.
 
 v5.7.1 fixed the AI permission flow: an AI setting saved by v5.5/v5.6 is no longer carried over without the new permission dialog, the model-download question is asked once rather than on every result, keyboard focus stays in the permission dialog, and AI Assist is also shown in Fix mode so AI can always be turned off. See the [v5.7.1 release notes](docs/releases/v5.7.1.md).
 
@@ -336,15 +336,15 @@ v5.5.0 added the optional, experimental **On-Device AI** rewording (desktop Chro
 
 v5.4.1 was a Brief Check accuracy patch: role advice counts only roles a genre names, a section word near a bass no longer hides a bass stack, briefs that aren't electronic don't get the hook note, any hat request conflicts with a blanket hat exclusion, a "melodic" genre name isn't a hook, and bare "UKG" isn't read as a 2-step kick. Generation was unchanged; see the [v5.4.1 release notes](docs/releases/v5.4.1.md).
 
-v5.4.0 added **Brief Check** (deterministic brief linting from the 11/23/2026 prompt-engine research), **role owners** in the Sonic Plan, and **named variation changes** on each result; generation itself is unchanged. The official **[v5.4.0 Release](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.4.0)** is titled **suno-workbench-sevnthlabs-v5.4.0**; see the [v5.4.0 release notes](docs/releases/v5.4.0.md). The repository was renamed from `suno-styles-workbench` to `suno-workbench`; old links redirect.
+v5.4.0 added **Brief Check** (deterministic brief linting from the 11/23/2026 prompt-engine research), **role owners** in the Sonic Plan, and **named variation changes** on each result; generation itself is unchanged. The official **[v5.4.0 Release](https://github.com/iamsevnth/7L-sunoworkbench/releases/tag/v5.4.0)** is titled **suno-workbench-sevnthlabs-v5.4.0**; see the [v5.4.0 release notes](docs/releases/v5.4.0.md). The repository was renamed from `suno-styles-workbench` to `suno-workbench`; old links redirect.
 
-v5.3.2 was a maintenance patch: accessibility fixes found by the new automated browser and WCAG scans, accurate Home page, Lyrics Studio and Guide descriptions, the Experiment Project schema groundwork for v5.4 (no UI yet), and version-independent release automation. Feature behavior remains the v5.3 line (Prompt Fidelity Inspector, v5.2 source-preserving Lyrics Arranger, and prior compiler maintenance). The official **[v5.3.2 Release](https://github.com/iamsevnth/suno-workbench/releases/tag/v5.3.2)** is titled **suno-workbench-sevnthlabs-v5.3.2** and packages the verified offline HTML and SHA-256 checksum. See [v5.3.2 release notes](docs/releases/v5.3.2.md), [v5.3.1 release notes](docs/releases/v5.3.1.md), [v5.3.0 release notes](docs/releases/v5.3.0.md), [Fidelity Inspector methodology](docs/PROMPT_FIDELITY_METHODOLOGY.md), [v5.2.0 release notes](docs/releases/v5.2.0.md), and the [commit history](https://github.com/iamsevnth/suno-workbench/commits/main/).
+v5.3.2 was a maintenance patch: accessibility fixes found by the new automated browser and WCAG scans, accurate Home page, Lyrics Studio and Guide descriptions, the Experiment Project schema groundwork for v5.4 (no UI yet), and version-independent release automation. Feature behavior remains the v5.3 line (Prompt Fidelity Inspector, v5.2 source-preserving Lyrics Arranger, and prior compiler maintenance). The official **[v5.3.2 Release](https://github.com/iamsevnth/7L-sunoworkbench/releases/tag/v5.3.2)** is titled **suno-workbench-sevnthlabs-v5.3.2** and packages the verified offline HTML and SHA-256 checksum. See [v5.3.2 release notes](docs/releases/v5.3.2.md), [v5.3.1 release notes](docs/releases/v5.3.1.md), [v5.3.0 release notes](docs/releases/v5.3.0.md), [Fidelity Inspector methodology](docs/PROMPT_FIDELITY_METHODOLOGY.md), [v5.2.0 release notes](docs/releases/v5.2.0.md), and the [commit history](https://github.com/iamsevnth/7L-sunoworkbench/commits/main/).
 
 There is not currently a standalone <code>CHANGELOG.md</code>. Future release notes should be recorded in GitHub Releases or a dedicated changelog when the project begins maintaining formal release milestones.
 
 ## License
 
-No open-source license is currently declared for the Suno Workbench application code in this repository. Public source visibility does not by itself grant reuse, modification, redistribution, or relicensing rights.
+Suno Workbench application code is licensed under the **[Apache License 2.0](LICENSE)** (Copyright 2026 SEVNTHLABS). Per Section 6 of Apache-2.0, this license does not grant permission to use trade names, trademarks, service marks, or product names (including "Suno Workbench", "SEVNTHLABS", and "7L").
 
 Third-party assets and components retain their own licenses, including:
 
@@ -352,7 +352,7 @@ Third-party assets and components retain their own licenses, including:
 - Lucide — ISC License; and
 - GitHub Octicons — MIT License.
 
-Those third-party licenses apply to their respective components and do not change the licensing status of the Suno Workbench application code.
+Those third-party licenses apply to their respective components.
 
 ## Credits
 

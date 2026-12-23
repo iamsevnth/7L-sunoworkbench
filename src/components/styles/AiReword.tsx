@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PromptCandidate } from "../../lib/suno/types.ts";
-import { checkAiRewrite, type AiCheck } from "../../lib/ai/check.ts";
+import { checkAiRewrite, type AiCheck, type AiRewriteMode } from "../../lib/ai/check.ts";
 import { rewordOnDevice } from "../../lib/ai/on-device.ts";
 import Icon from "../icons/Icon.tsx";
 
@@ -24,6 +24,7 @@ export default function AiReword({ prompt, onCopy, modelReady, onAllowDownload }
   modelReady: boolean;
   onAllowDownload: () => void;
 }) {
+  const [mode, setMode] = useState<AiRewriteMode>("polish");
   const [state, setState] = useState<State>({ kind: "idle" });
   const abort = useRef<AbortController | null>(null);
   // Cancel a request still running when the card goes away (new results, Clear Results).
@@ -32,7 +33,7 @@ export default function AiReword({ prompt, onCopy, modelReady, onAllowDownload }
   useEffect(() => {
     abort.current?.abort();
     setState((s) => (s.kind === "confirm-download" ? s : { kind: "idle" }));
-  }, [prompt.styles]);
+  }, [prompt.styles, mode]);
   // A download question left open here closes once the user agrees on another result.
   useEffect(() => {
     if (modelReady) setState((s) => (s.kind === "confirm-download" ? { kind: "idle" } : s));
@@ -48,13 +49,17 @@ export default function AiReword({ prompt, onCopy, modelReady, onAllowDownload }
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
-    setState({ kind: "working", note: "AI is rewording this prompt on your device…" });
+    setState({
+      kind: "working",
+      note: mode === "polish" ? "AI is polishing this prompt on your device…" : "AI is rewording this prompt on your device…",
+    });
     try {
       const raw = await rewordOnDevice(prompt, {
+        mode,
         signal: ctl.signal,
         onDownload: (f) => setState({ kind: "working", note: `Your browser is downloading its AI model (${Math.round(f * 100)}%)…` }),
       });
-      if (!ctl.signal.aborted) setState({ kind: "done", check: checkAiRewrite(raw, prompt) });
+      if (!ctl.signal.aborted) setState({ kind: "done", check: checkAiRewrite(raw, prompt, mode) });
     } catch (e) {
       if (!ctl.signal.aborted) setState({ kind: "error", message: e instanceof Error ? e.message : "The on-device model did not answer." });
     }
@@ -69,15 +74,46 @@ export default function AiReword({ prompt, onCopy, modelReady, onAllowDownload }
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--tile-violet-fg)] px-2 py-0.5 text-[11px] font-semibold text-white">
             <Icon name="sparkles" size={12} /> AI
           </span>
-          <span className="text-[var(--fg)]">Optional: new wording for this prompt, made on your device when you click.</span>
+          <span className="text-[var(--fg)]">Optional: polish or reword this prompt on your device when you click.</span>
         </span>
         {working ? (
           <button type="button" className={BTN} onClick={() => { abort.current?.abort(); setState({ kind: "idle" }); }}>Stop AI</button>
         ) : state.kind !== "confirm-download" && (
           <button type="button" className={BTN} onClick={start}>
-            {state.kind === "done" ? "Reword with AI Again" : "Reword with AI"}
+            {state.kind === "done"
+              ? mode === "polish" ? "Polish with AI Again" : "Reword with AI Again"
+              : mode === "polish" ? "Polish with AI" : "Reword with AI"}
           </button>
         )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="On-device AI mode">
+        <button
+          type="button"
+          aria-pressed={mode === "polish"}
+          disabled={working}
+          onClick={() => setMode("polish")}
+          className={`h-6 px-2 rounded-[var(--r-sm)] border text-[11px] font-medium transition-colors ${
+            mode === "polish"
+              ? "border-[var(--tile-violet-fg)] bg-[var(--tile-violet-fg)] text-white"
+              : "border-[var(--border)] text-[var(--fg)] hover:bg-[var(--bg-subtle)]"
+          }`}
+        >
+          v6.1 Producer Polish
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "strict"}
+          disabled={working}
+          onClick={() => setMode("strict")}
+          className={`h-6 px-2 rounded-[var(--r-sm)] border text-[11px] font-medium transition-colors ${
+            mode === "strict"
+              ? "border-[var(--tile-violet-fg)] bg-[var(--tile-violet-fg)] text-white"
+              : "border-[var(--border)] text-[var(--fg)] hover:bg-[var(--bg-subtle)]"
+          }`}
+        >
+          Strict Reword
+        </button>
       </div>
 
       {state.kind === "confirm-download" && (

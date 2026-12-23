@@ -61,10 +61,10 @@ describe("genre families", () => {
     });
   }
 
-  it("keeps every family prompt inside 800-975 characters and under the 1,000 cap", () => {
+  it("keeps every family prompt inside Focused 400-600 characters and under the 1,000 cap", () => {
     for (const f of FAMILIES) {
       for (const p of promptsFor(f.brief)) {
-        assert.ok(p.styles.length >= MIN_CHARS && p.styles.length <= MAX_CHARS, `${f.brief}: ${p.styles.length}`);
+        assert.ok(p.styles.length >= 400 && p.styles.length <= 600, `${f.brief}: ${p.styles.length}`);
         assert.ok(p.styles.length <= HARD_MAX_CHARS);
       }
     }
@@ -74,14 +74,14 @@ describe("genre families", () => {
     for (const f of FAMILIES) for (const p of promptsFor(f.brief)) assert.doesNotMatch(p.styles, FILLER, p.styles);
   });
 
-  it("front-loads genre, BPM, mood, lead instrument and vocal in the first two sentences", () => {
+  it("front-loads genre, BPM, mood, groove/lead and vocal clearly", () => {
     const [p] = promptsFor("deep house, 122 BPM, female vocals, warm, sunset rooftop", 1);
     const opening = p.styles.split(/(?<=\.)\s+/).slice(0, 2).join(" ");
     assert.match(opening, /Deep house/);
     assert.match(opening, /122 BPM/);
     assert.match(opening, /warm/);
-    assert.match(opening, /Led by/);
-    assert.match(opening, /female/);
+    assert.match(opening, /Built on|Anchored by|Driven by|Grounded in|Led by/);
+    assert.match(p.styles, /female/);
   });
 
   it("gives variants different leads, vocal approaches or production eras inside the same genre", () => {

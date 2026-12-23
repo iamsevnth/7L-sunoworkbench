@@ -1,23 +1,25 @@
 # Suno Workbench v5.3 — Start Here
 
-**Current Workbench documentation, checked November 4, 2026 and updated for v5.8.1 on December 3, 2026.** The earlier v4 manuscript remains available as historical reference; use this chapter and the other **Current** chapters when instructions conflict.
+**Current Workbench documentation, checked December 23, 2026 for Suno v6.1 Pro & v6.1 Wild.** The earlier v4 manuscript remains available as historical reference; use this chapter and the other **Current** chapters when instructions conflict.
 
 ## What Workbench Does
 
 Suno Workbench is a **browser-only, deterministic Styles Compiler, source-preserving Lyrics Arranger and Prompt Fidelity Inspector** with a searchable production Guide and a downloadable, self-contained offline HTML edition. It does not create music, call Suno's generation API, or send original prompts or lyric content to an application backend.
 
-Workbench's Styles Compiler targets 800–975 characters with a 1,000-character hard cap (**Detailed**, the default), or 600–850 characters (**Tight**). The vocal description takes at most 25% of a Detailed prompt and 15% of a Tight one. These are **Workbench application constraints**, not Suno-published optimal prompt lengths. Suno determines the generated audio, so compliance with a text rule never proves an audible result.
+Workbench's Styles Compiler targets **Focused (400–600 characters, default for v6.1 Pro & v6-mini)**, **Wild (280–460 characters, default for v6.1 Wild)**, or **Expanded (600–900 characters)** with a 1,000-character hard cap. Legacy Tight (600–850) and Detailed (800–975) windows remain supported in Fix Mode and saved sessions. Vocal descriptions are capped at 28% (Wild) or 25% (Focused/Expanded). Every sub-genre family draws from multiple handcrafted sonic lineages so sibling variations explore genuinely distinct musical records instead of shuffling one small template bank. These are **Workbench application constraints**, not Suno-published optimal prompt lengths. Suno determines the generated audio, so compliance with a text rule never proves an audible result.
 
 ## Quick Workflow: Generate or Repair Styles
 
 1. Select **Styles Compiler**, then **Create From Brief** or **Fix Existing Prompt**.
 2. Provide a lead genre, target BPM, voice/instrumental direction, mood, groove and required instruments, sonic details and arrangement changes. An example: `140 BPM EDM Trap and Future Bass, female alto, half-time, Rhodes, LFO wobble, pre-drop choke`.
-3. Example Briefs fill the input without running the generator. Choose **Variations** and the Hybrid Bass Profile as needed. The existing compiler variation options include Precision and Exploration; its *A/B Lab* creates a constrained two-prompt bass-articulation comparison. This is **not** the separately proposed future empirical experiment laboratory.
-4. Press **Generate Styles** or **Fix Prompt**. Inspect the candidate's BPM, genres, musical directions, Source Retention warnings (if present) and **Separate Exclude** field.
-5. Expand **Prompt Fidelity Inspector** to review textual preservation against the original input, with explicit matched/different/not-detected/review statuses. You may download a JSON report with the observations.
-6. Copy the selected **Styles** into Suno's Styles input; copy prohibited phrases to Suno's separate **Exclude** control. For an exact style-tag comparison in Suno v6, Suno's official FAQ suggests **Variety = 0**.
+3. Choose your **Suno Model Target** (**v6.1 Pro**, **v6.1 Wild**, or **v6-mini**) and **Prompt Length** (**Wild**, **Focused**, or **Expanded**). Switching to **v6.1 Wild** automatically selects **Wild (280–460)**; switching to **v6.1 Pro** or **v6-mini** selects **Focused (400–600)**. You can override length manually at any time.
+4. Example Briefs fill the input without running the generator. Choose **Variations** and the Hybrid Bass Profile as needed. The existing compiler variation options include Precision and Exploration; its *A/B Lab* creates a constrained two-prompt bass-articulation comparison.
+5. Press **Generate Styles** or **Fix Prompt**. Inspect the candidate's Model Target, Sonic Lineage, BPM, genres, musical directions, Source Retention warnings (if present) and **Separate Exclude** field.
+6. Optionally click **Rephrase · no AI** for deterministic rewording, or use **v6.1 Producer Polish** / **Strict Reword** with Chrome's on-device AI or your own AI assistant (copy/paste, checked against Workbench gates before display).
+7. Expand **Prompt Fidelity Inspector** to review textual preservation against the original input, with explicit matched/different/not-detected/review statuses. You may download a JSON report with the observations.
+8. Copy the selected **Styles** into Suno's Styles input; copy prohibited phrases to Suno's separate **Exclude** control. For an exact style-tag comparison in Suno v6.1, Suno's official FAQ suggests **Variety = 0**.
 
-**Suno v6 slider context:** [Creative Sliders](https://help.suno.com/en/articles/6141377) describes Style Influence as adherence to text, Weirdness as Safe–Chaos, and Audio Influence when source audio is uploaded. [Suno v6 FAQ](https://help.suno.com/en/articles/13924481) explains Variety. These product controls live in Suno; Workbench does not control or verify them.
+**Suno v6.1 slider context:** [Creative Sliders](https://help.suno.com/en/articles/6141377) describes Style Influence as adherence to text, Weirdness as Safe–Chaos, and Audio Influence when source audio is uploaded. [Suno v6 FAQ](https://help.suno.com/en/articles/13924481) explains Variety. These product controls live in Suno; Workbench does not control or verify them.
 
 ## What's New Since the Historical v4 Guide
 

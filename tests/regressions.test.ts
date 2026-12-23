@@ -34,7 +34,7 @@ describe("R&B briefs", () => {
       // "growl" alone can be a vocal timbre ("smoky bluesy growl"); these are growl *bass* phrases.
       assert.doesNotMatch(styles, /dubstep|\bwubs?\b|wobble|neuro|growl stabs|growl bass|mid-bass growl|skrrt|SoundCloud/i, styles);
       assert.doesNotMatch(styles, /\bdrops?\b/i, styles);
-      assert.ok(styles.length >= MIN_CHARS && styles.length <= MAX_CHARS, `${styles.length}`);
+      assert.ok(styles.length >= 400 && styles.length <= 600, `${styles.length}`);
     }
   });
 });
@@ -121,7 +121,7 @@ describe("prompt prose", () => {
   });
 
   it("keeps the vocal sentence when three-genre briefs run long", () => {
-    const vocalSentence = /Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Topline features|, with [^.]*(?:vocal|rap|chops|sung)/;
+    const vocalSentence = /Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Vocals feature|Topline features|Delivered as|Fronted by|Carried by|, with [^.]*(?:vocal|rap|chops|sung)/;
     for (const brief of [
       "Trap + Baile Funk + Deep Dubstep, kinetic, 140 BPM",
       "Future Bass + UK Garage + Trap, emotional, cinematic, 136 BPM",
@@ -137,7 +137,7 @@ describe("prompt prose", () => {
   it("keeps every prompt inside the character window across many seeds", () => {
     for (const brief of briefs) {
       for (const styles of stylesFor(brief, 3)) {
-        assert.ok(styles.length >= MIN_CHARS && styles.length <= MAX_CHARS, `${styles.length}: ${styles}`);
+        assert.ok(styles.length >= 400 && styles.length <= 600, `${styles.length}: ${styles}`);
       }
     }
   });

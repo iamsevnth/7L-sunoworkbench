@@ -65,7 +65,7 @@ const CASES: Case[] = [
 
 describe("priority genres run on the native generator", () => {
   for (const c of CASES) {
-    it(`"${c.brief}": own opening, in-range BPM, 800–975 characters, every gate green`, () => {
+    it(`"${c.brief}": own opening, in-range BPM, Focused 400–600 characters, every gate green`, () => {
       const prompts = promptsFor(c.brief);
       assert.ok(prompts.length > 0);
       for (const p of prompts) {
@@ -73,7 +73,7 @@ describe("priority genres run on the native generator", () => {
         assert.match(p.styles, c.opens, p.styles);
         assert.ok(p.bpm >= c.bpm[0] && p.bpm <= c.bpm[1], `${p.bpm} BPM outside ${c.bpm.join("-")}`);
         assert.equal((p.styles.match(/\b\d{2,3} BPM\b/g) ?? []).length, c.tempoInName ? 0 : 1, p.styles);
-        assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS, `${p.characters}`);
+        assert.ok(p.characters >= 400 && p.characters <= 600, `${p.characters}`);
         assert.ok(p.characters <= 1000);
         assert.ok(criticalGatesPass(p.hardGates), JSON.stringify(p.hardGates));
         assert.equal(p.hardGates.noGenreBleed, true, p.styles);
@@ -244,7 +244,8 @@ describe("the heavy dubstep siblings, phonk and drill stay genuinely distinct", 
     const [a, b, c] = [first("tearout"), first("deathstep"), first("brostep")];
     assert.notEqual(a.split(" at ")[0], b.split(" at ")[0]);
     assert.notEqual(b.split(" at ")[0], c.split(" at ")[0]);
-    const drums = (t: string) => t.match(/Drums: ([^.]+)\./)?.[1];
+    const drums = (t: string) => t.match(/(?:Drums:|Built on|Anchored by|Driven by|Grounded in)\s+([^,.]+)/)?.[1];
+    assert.ok(drums(a) && drums(b) && drums(c));
     assert.notEqual(drums(a), drums(b));
     assert.notEqual(drums(b), drums(c));
   });
@@ -318,7 +319,7 @@ describe("the heavy dubstep siblings, phonk and drill stay genuinely distinct", 
         assert.match(p.styles, opens, p.styles);
         assert.equal(p.hardGates.noGenreBleed, true, p.styles);
         assert.ok(criticalGatesPass(p.hardGates));
-        assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS);
+        assert.ok(p.characters >= 400 && p.characters <= 600);
       }
     }
   });
@@ -452,7 +453,7 @@ describe("blends stay inside the bass and rap world", () => {
         assert.ok(p.plan.native?.edm);
         assert.equal(p.hardGates.noGenreBleed, true, p.styles);
         assert.ok(criticalGatesPass(p.hardGates));
-        assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS);
+        assert.ok(p.characters >= 400 && p.characters <= 600);
         assert.deepEqual(nonEdmBleed(p.styles, brief), [], p.styles);
       }
       assert.ok(prompts.every((p) => second.test(p.styles)), `${brief}: the second genre should be audible in every prompt`);

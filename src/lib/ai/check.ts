@@ -10,6 +10,7 @@ import { engineVocalText, vocalClauses, vocalPortion } from "../suno/render.ts";
 import { allStyles } from "../suno/ontology.ts";
 import { applyTempoGenres } from "../suno/tempo-genre.ts";
 import { tempoGenreNumbers } from "../suno/tempo-genre.ts";
+import { modelProfile } from "../suno/v6.ts";
 
 export interface AiCheck {
   ok: boolean;
@@ -51,7 +52,9 @@ const FRAME_WORDS = new Set(
     "instrumentation built around palette sound balance finish finished features feature deliver delivers showcases " +
     "center centers centered uses sits rides leads replies answering answers answer gaps between settles carries " +
     "rhythm section production priorities front role goes design plus also they their this which where when " +
-    "throughout mood delivered performance")
+    "throughout mood delivered performance anchored driven grounded pairing against letting spotlighting featuring " +
+    "sections starting opens before lifting enters fronted carried prioritizes mixed leans focuses layered colored " +
+    "textured accented strictly purely fully keeping forward focus topline")
     .split(" ")
     .map(stem)
 );
@@ -210,7 +213,9 @@ function rewordedVocal(text: string): number {
     .reduce((n, clause) => n + clause.length, 0);
 }
 
-export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck {
+export type AiRewriteMode = "strict" | "polish";
+
+export function checkAiRewrite(raw: string, original: PromptCandidate, mode: AiRewriteMode = "strict"): AiCheck {
   const text = cleanAiText(raw);
   const problems: string[] = [];
   if (!text) return { ok: false, text, problems: ["the model returned nothing"] };
@@ -222,36 +227,30 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
       if (GATE_TEXT[gate]) problems.push(GATE_TEXT[gate]);
     }
   }
-  // The chosen length's own window (800–975 Detailed, 600–850 Tight), as the request asks, not the field limit.
+  // The chosen length's own window (Wild 280–460, Focused 400–600, Expanded 600–900, or legacy Tight/Detailed).
   const window = lengthWindow(original.plan.length);
   if (text.length < window.min || text.length > window.max) problems.push(`length ${text.length} is outside ${window.min}–${window.max} characters`);
   // It must keep at least as many of the brief's own words (scenes, textures, instruments) as the original.
   if (briefFaithfulness(text, original.plan) < briefFaithfulness(original.styles, original.plan)) {
     problems.push("it dropped words from your brief that the original kept");
   }
-  // A rewording keeps the result's own details too (drums, bass, vocals, arrangement, mix), not just the brief's.
-  const kept = detailRetention(text, original.styles);
-  if (kept.share < DETAIL_RETENTION) {
-    problems.push(`it dropped details the original had (${kept.missing.slice(0, 6).join(", ")}${kept.missing.length > 6 ? ", …" : ""})`);
+  // Strict Reword preserves the exact sonic plan without adding sounds or arrangement moves.
+  // v6.1 Producer Polish lets the assistant craft natural producer prose while still blocking genre drift.
+  if (mode === "strict") {
+    const kept = detailRetention(text, original.styles);
+    if (kept.share < DETAIL_RETENTION) {
+      problems.push(`it dropped details the original had (${kept.missing.slice(0, 6).join(", ")}${kept.missing.length > 6 ? ", …" : ""})`);
+    }
+    const added = addedSounds(text, original.styles);
+    if (added.length) problems.push(`it added sounds the original didn't have (${added.slice(0, 6).join(", ")})`);
+    const arrangement = addedArrangement(text, original.styles);
+    if (arrangement.length) problems.push(`it added arrangement or harmony changes the original didn't have (${arrangement.slice(0, 4).join(", ")})`);
   }
-  // A rewording changes words, not the music: no sound, instrument or effect the original didn't have.
-  const added = addedSounds(text, original.styles);
-  if (added.length) problems.push(`it added sounds the original didn't have (${added.slice(0, 6).join(", ")})`);
-  const arrangement = addedArrangement(text, original.styles);
-  if (arrangement.length) problems.push(`it added arrangement or harmony changes the original didn't have (${arrangement.slice(0, 4).join(", ")})`);
   const addedStyles = addedGenres(text, original.styles);
   if (addedStyles.length) problems.push(`it added genres the original didn't have (${addedStyles.slice(0, 4).join(", ")})`);
-  // The vocal share cap (25% Detailed, 15% Tight) holds for AI wording too, measured exactly as the card shows it.
+  // The vocal share cap holds for AI wording too, measured exactly as the card shows it.
   if (original.plan.vocals?.present !== false) {
     const cap = window.vocalShare;
-    // As the card measures it, plus any vocal clause the original didn't have beside the engine's own vocal sentence.
-    // The engine's vocal sentence is already counted once, even when its wording changed, so it is left out here.
-    // Outside the engine's vocal sentence, the vocal clauses may not grow beyond the original's (a few characters
-    // of slack for reordered lists), so a second vocal sentence counts but a reordered one does not.
-    // Only the engine's own vocal text is taken out (for native prompts that is a fragment of the lead sentence),
-    // so vocal wording added around it in the same sentence still counts.
-    // Delivery wording without a vocal keyword counts too ("a falling cadence and soft delivery"): beside the
-    // engine's vocal text the singer is already named, elsewhere the clause must name one itself.
     const outside = (t: string) => {
       const engine = engineVocalText(t, original.plan);
       const marked = engine ? t.replace(engine, "\u0000") : t;
@@ -264,8 +263,6 @@ export function checkAiRewrite(raw: string, original: PromptCandidate): AiCheck 
     };
     const engineKept = engineVocalText(text, original.plan);
     const added = engineKept ? Math.max(0, outside(text) - outside(original.styles) - 15) : 0;
-    // When the engine's vocal wording is gone, the voice may be described without any vocal keyword
-    // ("female lead delivery", "cadence falling"), so those clauses are found by what they describe.
     const measured = engineKept ? vocalPortion(text, original.plan) : Math.max(vocalPortion(text, original.plan), rewordedVocal(text));
     const share = (measured + added) / Math.max(1, text.length);
     if (share > cap) problems.push(`its vocal description takes ${Math.round(share * 100)}% of the characters (cap ${Math.round(cap * 100)}%)`);
@@ -283,8 +280,28 @@ function tempoRule(original: PromptCandidate): string {
 }
 
 /** The instruction given to an AI model, on this device or in the assistant the user pastes it into. */
-export function rewordInstruction(original: PromptCandidate): string {
+export function rewordInstruction(original: PromptCandidate, mode: AiRewriteMode = "strict"): string {
   const window = lengthWindow(original.plan.length);
+  if (mode === "polish") {
+    const target = modelProfile(original.plan.modelTarget);
+    const styleGuidance =
+      target.id === "v6.1-wild"
+        ? "Optimize for Suno v6.1 Wild: keep it lean, vivid, and punchy—anchor the genre, groove pocket, and 2–3 signature sounds while leaving melodic breathing room for the model to explore."
+        : "Optimize for Suno v6.1 Pro: use active musical verbs describing groove pocket, instrument roles, verse-to-chorus contrast, performer-style vocal delivery (with steady tone across sections if vocal), and 2–3 audible mix priorities.";
+    return [
+      `You are a music producer polishing a Suno Styles prompt for ${target.shortLabel}.`,
+      styleGuidance,
+      `Keep ${tempoRule(original)}, every genre name, mood, scene, texture, and instrument from the user's brief intact.`,
+      "Do not add unrelated genres or break genre authenticity.",
+      `Write natural, flowing producer prose between ${window.min} and ${window.max} characters (no bullet lists or label headings like 'Drums:').`,
+      "Describe only what to hear: never write no, avoid, without, or don't.",
+      original.exclude ? `Keep these excluded concepts completely out of the text: ${original.exclude}.` : "",
+      "No artist names, no lyrics, no section tags in brackets.",
+      "Return only the finished Styles prompt, with no title, quotes, or explanation.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
   return [
     "You rewrite music-style prompts for Suno. Rewrite the prompt below with new wording and sentence order.",
     `Keep every musical fact: ${tempoRule(original)}, every genre name, instrument, vocal detail, mood and production detail.`,

@@ -36,7 +36,7 @@ test("dropping the brief's own words is rejected", () => {
 test("the instruction pins the tempo and the length", () => {
   const i = rewordInstruction(original);
   assert.match(i, new RegExp(`"${original.bpm} BPM"`));
-  assert.match(i, /800 and 975 characters/);
+  assert.match(i, /400 and 600 characters/);
 });
 
 test("no Prompt API means unavailable", async () => {

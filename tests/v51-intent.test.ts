@@ -66,8 +66,8 @@ describe("v5.1 musical intent adapter", () => {
     assert.ok(result.parsed.native);
     const prompt = result.prompts[0];
     assert.match(prompt.exclude ?? "", /orchestral/);
-    assert.ok(prompt.styles.length >= MIN_CHARS && prompt.styles.length <= HARD_MAX_CHARS);
-    assert.ok(prompt.styles.length <= MAX_CHARS);
+    assert.ok(prompt.styles.length >= 400 && prompt.styles.length <= HARD_MAX_CHARS);
+    assert.ok(prompt.styles.length <= 600);
     assert.ok(prompt.hardGates.noExcludedConcepts !== false);
   });
   it("does not invent a singer from vocal-chop sound design in Fix mode", () => {

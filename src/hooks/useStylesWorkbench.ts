@@ -15,11 +15,12 @@ import {
 import { generateStylesPrompts } from "../lib/suno/generate.ts";
 import { pickSuggestions, SURPRISE_BRIEF } from "../lib/suno/suggestions.ts";
 import { historyFileStamp } from "../lib/suno/title-case.ts";
-import { GenerateResult, HistoryEntry, PromptCandidate, PromptLength } from "../lib/suno/types.ts";
-import { formatAllPromptsTxt } from "../lib/suno/v6.ts";
+import { DEFAULT_PROMPT_LENGTH, isValidPromptLength, lengthLabel, lengthWindow } from "../lib/suno/limits.ts";
+import { GenerateResult, HistoryEntry, PromptCandidate, PromptLength, SunoModelTarget } from "../lib/suno/types.ts";
+import { formatAllPromptsTxt, isSunoModelTarget, modelProfile } from "../lib/suno/v6.ts";
 import { formatTitle, renderStyles } from "../lib/suno/render.ts";
 import { rephraseAcceptable } from "../lib/suno/rephrase.ts";
-import { checkAiRewrite } from "../lib/ai/check.ts";
+import { checkAiRewrite, type AiRewriteMode } from "../lib/ai/check.ts";
 
 /** Wording a result card shows instead of the engine's: a Rephrase, or a checked answer from the user's assistant. */
 export interface ActiveWording {
@@ -27,6 +28,8 @@ export interface ActiveWording {
   source: "rephrase" | "assistant";
   /** For a rephrase: the wording number the engine rendered it with, so a restored one can be rendered again. */
   wording?: number;
+  /** For an assistant answer: whether it was checked in strict or v6.1 Producer Polish mode. */
+  mode?: AiRewriteMode;
 }
 
 const STORAGE_KEY = "suno-styles-generator:v1";
@@ -42,6 +45,7 @@ interface SessionSnapshot {
   count: number;
   profileEnabled: boolean;
   instrumentalDefault: boolean;
+  modelTarget: SunoModelTarget;
   promptLength: PromptLength;
   variationMode: "precision" | "exploration" | "ab";
   generation: number;
@@ -68,6 +72,14 @@ function writeJson(area: StorageArea, key: string, value: unknown): void {
   writeRaw(storageFor(area), key, value);
 }
 
+/** Normalizes legacy stored length names onto the current 3-stop UI scale. */
+function normalizeUiLength(v: unknown, modelTarget: SunoModelTarget): PromptLength {
+  if (v === "wild" || v === "focused" || v === "expanded") return v;
+  if (v === "detailed") return "expanded";
+  if (v === "tight") return "focused";
+  return modelProfile(modelTarget).defaultLength;
+}
+
 /** The stored session, keeping only fields of the expected type. */
 function readSession(): StoredSession {
   const raw = readRaw(storageFor("session"), STORAGE_KEY);
@@ -76,13 +88,15 @@ function readSession(): StoredSession {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
   const count = num(r.count);
+  const modelTarget: SunoModelTarget = isSunoModelTarget(r.modelTarget) ? r.modelTarget : "v6.1";
   return {
     input: str(r.input),
     compilerMode: r.compilerMode === "fix" ? "fix" : "create",
     count: count != null && count >= 1 && count <= 12 ? Math.round(count) : undefined,
     profileEnabled: typeof r.profileEnabled === "boolean" ? r.profileEnabled : undefined,
     instrumentalDefault: r.instrumentalDefault === true,
-    promptLength: r.promptLength === "tight" ? "tight" : "detailed",
+    modelTarget,
+    promptLength: normalizeUiLength(r.promptLength, modelTarget),
     variationMode: r.variationMode === "exploration" || r.variationMode === "ab" ? r.variationMode : "precision",
     generation: num(r.generation),
     seedUsed: num(r.seedUsed),
@@ -106,7 +120,7 @@ export function recheckWordings(wordings: Record<number, ActiveWording>, prompts
     try {
       ok = w.source === "rephrase"
         ? w.wording != null && w.wording > 0 && renderStyles(prompt.plan, w.wording) === w.text && rephraseAcceptable(w.text, prompt)
-        : (() => { const r = checkAiRewrite(w.text, prompt); return r.ok && r.text === w.text; })();
+        : (() => { const r = checkAiRewrite(w.text, prompt, w.mode ?? "strict"); return r.ok && r.text === w.text; })();
     } catch {
       ok = false;
     }
@@ -122,12 +136,12 @@ export function readWordings(v: unknown): Record<number, ActiveWording> {
   for (const [k, w] of Object.entries(v as Record<string, unknown>)) {
     const i = Number(k);
     if (!Number.isInteger(i) || i < 0 || typeof w !== "object" || w === null) continue;
-    const { text, source } = w as Record<string, unknown>;
-    const { wording } = w as Record<string, unknown>;
+    const { text, source, wording, mode } = w as Record<string, unknown>;
     if (typeof text === "string" && text && (source === "rephrase" || source === "assistant")) {
       // Only a rephrase keeps its counter, and only a small positive one: an edited huge value would stall Rephrase.
       const counter = source === "rephrase" && Number.isSafeInteger(wording) && (wording as number) > 0 && (wording as number) <= 100_000;
-      out[i] = { text, source, ...(counter ? { wording: wording as number } : {}) };
+      const aiMode: AiRewriteMode | undefined = source === "assistant" && (mode === "polish" || mode === "strict") ? mode : undefined;
+      out[i] = { text, source, ...(counter ? { wording: wording as number } : {}), ...(aiMode ? { mode: aiMode } : {}) };
     }
   }
   return out;
@@ -139,6 +153,7 @@ interface StoredSession {
   count?: number;
   profileEnabled?: boolean;
   instrumentalDefault?: boolean;
+  modelTarget?: SunoModelTarget;
   promptLength?: PromptLength;
   variationMode?: "precision" | "exploration" | "ab";
   generation?: number;
@@ -156,6 +171,7 @@ function saveSession(s: SessionSnapshot): void {
     count: s.count,
     profileEnabled: s.profileEnabled,
     instrumentalDefault: s.instrumentalDefault,
+    modelTarget: s.modelTarget,
     promptLength: s.promptLength,
     variationMode: s.variationMode,
     generation: s.generation,
@@ -179,7 +195,15 @@ function initialSuggestions(): string[] {
   return fresh;
 }
 
-function toHistoryEntry(brief: string, seed: number, profileEnabled: boolean, instrumentalDefault: boolean, promptLength: PromptLength, prompts: PromptCandidate[]): HistoryEntry {
+function toHistoryEntry(
+  brief: string,
+  seed: number,
+  profileEnabled: boolean,
+  instrumentalDefault: boolean,
+  promptLength: PromptLength,
+  modelTarget: SunoModelTarget,
+  prompts: PromptCandidate[],
+): HistoryEntry {
   return {
     id: `${Date.now()}-${seed}`,
     createdAt: new Date().toISOString(),
@@ -188,6 +212,7 @@ function toHistoryEntry(brief: string, seed: number, profileEnabled: boolean, in
     profileEnabled,
     instrumentalDefault,
     promptLength,
+    modelTarget,
     prompts: prompts.map((p) => ({
       title: p.title,
       seed: p.seed,
@@ -200,6 +225,7 @@ function toHistoryEntry(brief: string, seed: number, profileEnabled: boolean, in
       secondaryGenre: p.plan.secondaryGenre,
       accentGenre: p.plan.accentGenre,
       recipeId: p.plan.recipeId,
+      archetypeLabel: p.plan.archetypeLabel,
     })),
   };
 }
@@ -214,7 +240,10 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
   const [count, setCount] = useState(stored.count ?? DEFAULT_COUNT);
   const [profileEnabled, setProfileEnabled] = useState(stored.profileEnabled ?? true);
   const [instrumentalDefault, setInstrumentalDefault] = useState(stored.instrumentalDefault ?? false);
-  const [promptLength, setPromptLength] = useState<PromptLength>(stored.promptLength ?? "detailed");
+  const [modelTarget, setModelTarget] = useState<SunoModelTarget>(stored.modelTarget ?? "v6.1");
+  const [promptLength, setPromptLength] = useState<PromptLength>(
+    stored.promptLength && isValidPromptLength(stored.promptLength) ? stored.promptLength : DEFAULT_PROMPT_LENGTH
+  );
   const [variationMode, setVariationMode] = useState<"precision" | "exploration" | "ab">(stored.variationMode ?? "precision");
   const [generation, setGeneration] = useState(stored.generation ?? 0);
   const [seedUsed, setSeedUsed] = useState(stored.seedUsed ?? 0);
@@ -225,16 +254,14 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storageFor("local")));
   const [isGenerating, setIsGenerating] = useState(false);
   // Per result (by position): the wording on the card when it isn't the engine's. Cleared with new results.
-  // Restored wordings are checked again against their results: a stale or edited saved session can't put
-  // unchecked text on a card labeled "passed the checks".
   const [wordings, setWordings] = useState<Record<number, ActiveWording>>(() =>
     restored && stored.result ? recheckWordings(stored.wordings ?? {}, stored.result.prompts) : {});
   const briefRef = useRef<HTMLTextAreaElement>(null);
 
   // Persist the whole session on every change so switching pages never loses a draft brief.
   useEffect(() => {
-    saveSession({ input, compilerMode, count, profileEnabled, instrumentalDefault, promptLength, variationMode, generation, seedUsed, lastAction, prompts, parsed, wordings });
-  }, [input, compilerMode, count, profileEnabled, instrumentalDefault, promptLength, variationMode, generation, seedUsed, lastAction, prompts, parsed, wordings]);
+    saveSession({ input, compilerMode, count, profileEnabled, instrumentalDefault, modelTarget, promptLength, variationMode, generation, seedUsed, lastAction, prompts, parsed, wordings });
+  }, [input, compilerMode, count, profileEnabled, instrumentalDefault, modelTarget, promptLength, variationMode, generation, seedUsed, lastAction, prompts, parsed, wordings]);
 
   const generate = () => {
     const brief = input.trim();
@@ -254,13 +281,14 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
         .filter((e) => e.brief.trim() === brief)
         .flatMap((e) => (e.prompts || []).map((p) => p.recipeId).filter(Boolean))
         .slice(-80) as string[];
+      const effectiveLength: PromptLength = compilerMode === "fix" ? "detailed" : promptLength;
       const out = generateStylesPrompts(brief, {
         count,
         profileEnabled,
         // Fix mode rewrites an existing prompt, so the toggle doesn't apply there.
         instrumentalDefault: compilerMode === "fix" ? false : instrumentalDefault,
-        // Fix mode keeps the pasted prompt's own Detailed window.
-        length: compilerMode === "fix" ? "detailed" : promptLength,
+        length: effectiveLength,
+        modelTarget,
         seed,
         avoidFingerprints,
         mode: compilerMode === "fix" ? "rewrite" : undefined,
@@ -274,13 +302,17 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
       setParsed(out.parsed);
       setGeneration(nextGeneration);
 
-      const saved = saveHistory(storageFor("local"), [...history, toHistoryEntry(brief, seed, profileEnabled, compilerMode !== "fix" && instrumentalDefault, compilerMode === "fix" ? "detailed" : promptLength, out.prompts)]);
+      const saved = saveHistory(
+        storageFor("local"),
+        [...history, toHistoryEntry(brief, seed, profileEnabled, compilerMode !== "fix" && instrumentalDefault, effectiveLength, modelTarget, out.prompts)]
+      );
       setHistory(saved.kept);
 
       const head = out.prompts[0]?.styles.slice(0, 48).replace(/\s+/g, " ") ?? "";
       const bpmNote = out.parsed.bpm != null ? `${out.parsed.bpm} BPM` : "BPM inferred";
+      const modelNote = modelProfile(modelTarget).shortLabel;
       setLastAction(
-        `${compilerMode === "fix" ? "fixed" : "created"} · seed ${seed} · ${bpmNote} · ${out.prompts.length} styles · "${head}..."`
+        `${compilerMode === "fix" ? "fixed" : "created"} · ${modelNote} · seed ${seed} · ${bpmNote} · ${out.prompts.length} styles · "${head}..."`
       );
       if (saved.reason === "quota") {
         showDialog(
@@ -308,6 +340,8 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
     setCompilerMode("create");
     setCount(DEFAULT_COUNT);
     setProfileEnabled(true);
+    setModelTarget("v6.1");
+    setPromptLength(DEFAULT_PROMPT_LENGTH);
     setVariationMode("precision");
     setGeneration(0);
     setSeedUsed(0);
@@ -373,12 +407,22 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
       return w ? { ...p, styles: w.text, characters: w.text.length, title: formatTitle(p.seed, p.bpm, p.key, w.text.length) } : p;
     });
 
+  const changeModelTarget = (target: SunoModelTarget) => {
+    const profile = modelProfile(target);
+    const nextLen = profile.defaultLength;
+    const win = lengthWindow(nextLen);
+    setModelTarget(target);
+    setPromptLength(nextLen);
+    setLastAction(
+      `Model: ${profile.shortLabel} (length set to ${lengthLabel(nextLen)} ${win.min}–${win.max}) — used on the next Generate Styles.`
+    );
+  };
+
   const changeLength = (length: PromptLength) => {
+    const win = lengthWindow(length);
     setPromptLength(length);
     setLastAction(
-      length === "tight"
-        ? "Length: Tight (600–850 characters) — used on the next Generate Styles."
-        : "Length: Detailed (800–975 characters) — used on the next Generate Styles."
+      `Length: ${lengthLabel(length)} (${win.min}–${win.max} characters) — used on the next Generate Styles.`
     );
   };
 
@@ -437,6 +481,8 @@ export function useStylesWorkbench(showDialog: ShowDialog) {
     toggleProfile,
     instrumentalDefault,
     toggleInstrumental,
+    modelTarget,
+    changeModelTarget,
     promptLength,
     changeLength,
     wordings,

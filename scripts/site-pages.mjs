@@ -8,14 +8,14 @@ export const PAGES = [
     path: "/",
     title: "Suno Workbench: Styles Compiler and Lyrics Studio",
     description:
-      "Free, browser-only tools for Suno v6: compile or repair detailed Styles prompts and arrange your own lyrics into Suno sections. Everything stays in your browser.",
+      "Free, browser-only tools for Suno v6.1 Pro & Wild: compile or repair focused, verb-driven Styles prompts and arrange your own lyrics into Suno sections. Everything stays in your browser.",
   },
   {
     id: "styles",
     path: "/compiler",
     title: "Styles Compiler | Suno Workbench",
     description:
-      "Create or fix Suno v6 Styles prompts of 800–975 characters with clear tempo, genres, groove, bass, harmony, vocals, mix and instruments.",
+      "Create or fix Suno v6.1 Pro & Wild Styles prompts (Wild 280–460, Focused 400–600, Expanded 600–900) with distinct sonic lineages, active instrument roles, vocals, and mix priorities.",
   },
   {
     id: "lyrics",

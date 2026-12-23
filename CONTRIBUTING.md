@@ -15,7 +15,7 @@ Thank you for helping improve Suno Workbench. Keep contributions focused, reprod
 Suno Workbench requires Node.js 22 or later.
 
 ```bash
-git clone https://github.com/iamsevnth/suno-workbench.git
+git clone https://github.com/iamsevnth/7L-sunoworkbench.git
 cd suno-workbench
 npm ci
 ```
@@ -90,6 +90,6 @@ Keep generated or incidental files out of commits unless they are part of the su
 
 ## Licensing
 
-Do not submit code, text, media, or other material unless you have the right to contribute it. This contribution guide does not change the repository's existing licensing status or grant a new open-source license.
+Do not submit code, text, media, or other material unless you have the right to contribute it. Contributions submitted to this repository are licensed under the project's [Apache License 2.0](LICENSE).
 
 Third-party components must retain their required license and attribution notices.
