@@ -7,10 +7,10 @@ import { historyFileStamp, toTitleCase } from "../src/lib/suno/title-case.ts";
 import { formatAllPromptsTxt } from "../src/lib/suno/v6.ts";
 import { ARTIST_LEAK_RE, NEGATIVE_RE } from "../src/lib/suno/validate.ts";
 
-function assertInWindow(characters: number) {
+function assertInWindow(characters: number, min = 400, max = 600) {
   assert.ok(
-    characters >= MIN_CHARS && characters <= MAX_CHARS,
-    `character count ${characters} is outside ${MIN_CHARS}-${MAX_CHARS}`
+    characters >= min && characters <= max,
+    `character count ${characters} is outside ${min}-${max}`
   );
 }
 
@@ -89,7 +89,7 @@ describe("styles compiler", () => {
     const { prompts, parsed } = generateStylesPrompts(messy, { count: 2, mode: "rewrite" });
     assert.equal(parsed.mode, "rewrite");
     for (const p of prompts) {
-      assertInWindow(p.characters);
+      assertInWindow(p.characters, MIN_CHARS, MAX_CHARS);
       assert.match(p.styles, /140 BPM/);
       assert.match(p.styles, /Trap/i);
       assert.match(p.styles, /Future Bass/i);

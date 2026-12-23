@@ -4,17 +4,19 @@ import BriefCheck from "./BriefCheck.tsx";
 import AiAssistPanel from "./AiAssistPanel.tsx";
 import type { OnDeviceAi } from "../../hooks/useOnDeviceAi.ts";
 import { mentionsVocals } from "../../lib/suno/parse.ts";
+import { modelProfile, V6_MODELS } from "../../lib/suno/v6.ts";
 import { useDeferredValue, useMemo } from "react";
 
 const TRUST_NOTES = [
-  "Only Generate Styles or Fix Prompt compiles prompts — examples, profile changes and the variation slider never run by themselves",
-  "Every prompt targets 800–975 characters (Detailed) or 600–850 (Tight), never over 1,000, states its tempo once and names no artists",
+  "Only Generate Styles or Fix Prompt compiles prompts — examples, model changes and the variation slider never run by themselves",
+  "Every prompt fits Wild (280–460), Focused (400–600) or Expanded (600–900), never over 1,000, states its tempo once and names no artists",
   "Export History downloads a uniquely dated JSON file to your computer",
 ];
 
 const LENGTH_OPTIONS = [
-  { value: "detailed", label: "Detailed", range: "800–975" },
-  { value: "tight", label: "Tight", range: "600–850" },
+  { value: "wild", label: "Wild", range: "280–460" },
+  { value: "focused", label: "Focused", range: "400–600" },
+  { value: "expanded", label: "Expanded", range: "600–900" },
 ] as const;
 
 export default function BriefPanel({ wb, ai }: { wb: StylesWorkbench; ai: OnDeviceAi }) {
@@ -22,6 +24,7 @@ export default function BriefPanel({ wb, ai }: { wb: StylesWorkbench; ai: OnDevi
   const fixing = wb.compilerMode === "fix";
   const briefText = useDeferredValue(wb.input);
   const vocalsMentioned = useMemo(() => mentionsVocals(briefText), [briefText]);
+  const activeModel = modelProfile(wb.modelTarget);
 
   return (
     <section aria-label="Brief and controls" className="surface rounded-[var(--r-xl)] p-5 flex flex-col gap-5">
@@ -194,13 +197,43 @@ export default function BriefPanel({ wb, ai }: { wb: StylesWorkbench; ai: OnDevi
       <AiAssistPanel ai={ai} />
 
       {!fixing && (
+        <fieldset className="flex flex-col gap-2 border-0 p-0 m-0" data-testid="model-target-choice">
+          <legend className="text-sm font-semibold text-[var(--fg)] mb-2">Suno Model Target</legend>
+          <div className="grid grid-cols-3 gap-1.5 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--bg)] p-1">
+            {V6_MODELS.map((m) => (
+              <label
+                key={m.id}
+                className={`flex flex-col items-center rounded-[calc(var(--r-md)-4px)] px-2 py-2 text-xs cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)] ${
+                  wb.modelTarget === m.id
+                    ? "bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]"
+                    : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="model-target"
+                  value={m.id}
+                  checked={wb.modelTarget === m.id}
+                  onChange={() => wb.changeModelTarget(m.id)}
+                  className="sr-only"
+                />
+                <span className="font-semibold">{m.shortLabel}</span>
+                <span className="text-[11px]">{m.id === "v6.1-wild" ? "Exploratory" : m.id === "v6-mini" ? "Fast" : "Precision"}</span>
+              </label>
+            ))}
+          </div>
+          <p className="m-0 text-xs text-[var(--fg-muted)]">{activeModel.use}</p>
+        </fieldset>
+      )}
+
+      {!fixing && (
         <fieldset className="flex flex-col gap-2 border-0 p-0 m-0" data-testid="length-choice">
           <legend className="text-sm font-semibold text-[var(--fg)] mb-2">Prompt Length</legend>
-          <div className="grid grid-cols-2 gap-2 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--bg)] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--bg)] p-1">
             {LENGTH_OPTIONS.map((o) => (
               <label
                 key={o.value}
-                className={`flex flex-col items-center rounded-[calc(var(--r-md)-4px)] px-3 py-2 text-xs cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)] ${
+                className={`flex flex-col items-center rounded-[calc(var(--r-md)-4px)] px-2 py-2 text-xs cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)] ${
                   wb.promptLength === o.value
                     ? "bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]"
                     : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -215,14 +248,16 @@ export default function BriefPanel({ wb, ai }: { wb: StylesWorkbench; ai: OnDevi
                   className="sr-only"
                 />
                 <span className="font-semibold">{o.label}</span>
-                <span className="font-mono tabular-nums">{o.range}</span>
+                <span className="font-mono tabular-nums text-[11px]">{o.range}</span>
               </label>
             ))}
           </div>
           <p className="m-0 text-xs text-[var(--fg-muted)]">
-            {wb.promptLength === "tight"
-              ? "Shorter, denser prompts. Vocals take at most 15% of the characters."
-              : "Full production detail. Vocals take at most 25% of the characters."}
+            {wb.promptLength === "wild"
+              ? "Lean, high-signal prose tuned for v6.1 Wild melodic breathing room. Vocals capped at 28%."
+              : wb.promptLength === "expanded"
+                ? "Fuller multi-layer production detail without bloated filler. Vocals capped at 25%."
+                : "Default v6.1 Pro sweet spot: verb-driven groove, verse-to-chorus contrast, and mix priorities. Vocals capped at 25%."}
           </p>
         </fieldset>
       )}

@@ -419,7 +419,7 @@ const EDM_LIST: NativeSub[] = [
     feel: "half-time",
     moods: ["euphoric", "emotional"],
     vocalStyle: "chops",
-    leads: ["wide detuned supersaw chord lead", "bright pluck arpeggio", "glassy bell melody", "glassy bell lead"],
+    leads: ["wide detuned supersaw chord lead", "bright pluck arpeggio", "glassy bell melody", "chime-layered synth hook"],
     drums: [
       "half-time kick and snare with a big reverbed clap",
       "snappy snare with shuffled hats and light triplet fills",

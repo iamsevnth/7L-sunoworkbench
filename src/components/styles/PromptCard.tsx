@@ -5,10 +5,12 @@ import AssistantHandoff from "./AssistantHandoff.tsx";
 import { canRephrase, rephrase } from "../../lib/suno/rephrase.ts";
 import type { ActiveWording } from "../../hooks/useStylesWorkbench.ts";
 import type { OnDeviceAi } from "../../hooks/useOnDeviceAi.ts";
+import type { AiRewriteMode } from "../../lib/ai/check.ts";
 import { PromptCandidate } from "../../lib/suno/types.ts";
 import { ownershipMap } from "../../lib/suno/lint.ts";
 import { formatTitle, vocalPortion } from "../../lib/suno/render.ts";
-import { lengthWindow } from "../../lib/suno/limits.ts";
+import { lengthLabel, lengthWindow } from "../../lib/suno/limits.ts";
+import { modelProfile } from "../../lib/suno/v6.ts";
 import type { SemanticAxis } from "../../lib/suno/semantic.ts";
 
 const AXIS_LABELS: Record<SemanticAxis, string> = {
@@ -28,11 +30,11 @@ function PlanCell({ label, value }: { label: string; value: string | number | un
   );
 }
 
-/** "Detailed · 912 characters · vocals 18% (cap 25%)": the prompt's length against its window. */
+/** "Focused · 512 characters · vocals 16% (cap 25%)": the prompt's length against its window. */
 function lengthReport(prompt: PromptCandidate, text: string): string {
   const plan = prompt.plan;
   const window = lengthWindow(plan.length);
-  const name = plan.length === "tight" ? "Tight" : "Detailed";
+  const name = lengthLabel(plan.length);
   const vocals = plan.vocals?.present === false
     ? "instrumental"
     : `vocals ${Math.round((vocalPortion(text, plan) / Math.max(1, text.length)) * 100)}% (cap ${Math.round(window.vocalShare * 100)}%)`;
@@ -47,6 +49,7 @@ interface Wording {
   wording: number;
   /** Rephrasings already shown, so none repeats. */
   seen: string[];
+  mode?: AiRewriteMode;
 }
 
 function vocalSummary(plan: PromptCandidate["plan"]): string {
@@ -70,16 +73,31 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
   const [planOpen, setPlanOpen] = useState(false);
   const [view, setViewState] = useState<Wording>(() =>
     initialWording
-      ? { text: initialWording.text, source: initialWording.source, wording: initialWording.wording ?? 0, seen: initialWording.source === "rephrase" ? [initialWording.text] : [] }
+      ? {
+          text: initialWording.text,
+          source: initialWording.source,
+          wording: initialWording.wording ?? 0,
+          seen: initialWording.source === "rephrase" ? [initialWording.text] : [],
+          mode: initialWording.mode,
+        }
       : { text: prompt.styles, source: "engine", wording: 0, seen: [] });
   const setView = (next: Wording) => {
     setViewState(next);
-    onWordingChange?.(next.source === "engine" ? null
-      : { text: next.text, source: next.source, ...(next.source === "rephrase" ? { wording: next.wording } : {}) });
+    onWordingChange?.(
+      next.source === "engine"
+        ? null
+        : {
+            text: next.text,
+            source: next.source,
+            ...(next.source === "rephrase" ? { wording: next.wording } : {}),
+            ...(next.source === "assistant" && next.mode ? { mode: next.mode } : {}),
+          }
+    );
   };
   const [rephraseNote, setRephraseNote] = useState("");
   const plan = prompt.plan;
   const rephrasable = canRephrase(prompt);
+  const modelTag = modelProfile(plan.modelTarget).shortLabel;
 
   function nextWording() {
     const next = rephrase(prompt, view.wording, view.seen);
@@ -97,16 +115,26 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
       <div className="flex flex-wrap items-start justify-between gap-3 p-4 border-b border-[var(--border)]">
         <div>
           <h3 className="text-base font-semibold text-[var(--fg)]">{view.source === "engine" ? prompt.title : formatTitle(prompt.seed, prompt.bpm, prompt.key, view.text.length)}</h3>
-          {prompt.fixStrategy ? (
-            <span className="inline-block mt-1 mr-2 text-xs font-semibold text-[var(--fg-muted)]">
-              Fix: {prompt.fixStrategy === "recompiled" ? "recompiled from brief" : prompt.fixStrategy + " source instructions"}
+          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+            {prompt.fixStrategy ? (
+              <span className="text-xs font-semibold text-[var(--fg-muted)] mr-1">
+                Fix: {prompt.fixStrategy === "recompiled" ? "recompiled from brief" : prompt.fixStrategy + " source instructions"}
+              </span>
+            ) : null}
+            <span data-testid="model-badge" className="font-mono text-xs rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[var(--fg)] font-semibold">
+              {modelTag}
             </span>
-          ) : null}
-          <span data-testid="length-report" className="inline-block mt-1 font-mono text-xs rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[var(--fg-muted)]">
-            {lengthReport(prompt, view.text)}
-          </span>
+            {plan.archetypeLabel && (
+              <span data-testid="lineage-badge" className="text-xs rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[var(--tile-violet-fg)] font-medium">
+                {plan.archetypeLabel}
+              </span>
+            )}
+            <span data-testid="length-report" className="font-mono text-xs rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[var(--fg-muted)]">
+              {lengthReport(prompt, view.text)}
+            </span>
+          </div>
           {changedFromFirst && (
-            <span className="inline-block mt-1 ml-2 text-xs text-[var(--fg-muted)]" data-testid="changed-axes">
+            <span className="inline-block mt-1 text-xs text-[var(--fg-muted)]" data-testid="changed-axes">
               {changedFromFirst.length
                 ? <>Differs from the first in: <span className="text-[var(--fg)]">{changedFromFirst.map((a) => AXIS_LABELS[a]).join(" · ")}</span></>
                 : "Same musical axes as the first"}
@@ -169,10 +197,10 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
           onCopy={onCopy} modelReady={ai.modelReady} onAllowDownload={ai.allowDownload} />
       )}
       {/* An answer that is exactly the engine's wording is the engine's wording again, not an assistant's. */}
-      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text) =>
+      <AssistantHandoff prompt={prompt} styles={view.text} onUse={(text, mode) =>
         setView(text.trim().toLowerCase() === prompt.styles.toLowerCase()
           ? { text: prompt.styles, source: "engine", wording: view.wording, seen: view.seen }
-          : { text, source: "assistant", wording: view.wording, seen: view.seen })} />
+          : { text, source: "assistant", wording: view.wording, seen: view.seen, mode })} />
 
       <button
         type="button"
@@ -180,12 +208,14 @@ export default function PromptCard({ prompt, onCopy, sourceText, changedFromFirs
         aria-expanded={planOpen}
         className="w-full flex items-center justify-between border-t border-[var(--border)] bg-transparent text-[var(--fg-muted)] hover:text-[var(--fg)] text-xs font-medium px-4 py-3 text-left transition-colors"
       >
-        <span>Sonic Plan · {genreLine}</span>
+        <span>Sonic Plan · {genreLine}{plan.archetypeLabel ? ` · ${plan.archetypeLabel}` : ""}</span>
         <span aria-hidden="true">{planOpen ? "▴" : "▾"}</span>
       </button>
 
       {planOpen && (
         <div className="grid gap-2 p-4 pt-0 grid-cols-1 sm:grid-cols-2">
+          <PlanCell label="Model Target" value={modelTag} />
+          <PlanCell label="Sonic Lineage" value={plan.archetypeLabel} />
           <PlanCell label="BPM" value={plan.bpm} />
           <PlanCell label="Mood" value={plan.moodPrimary} />
           <PlanCell label="Metric Feel" value={plan.metricFeel} />

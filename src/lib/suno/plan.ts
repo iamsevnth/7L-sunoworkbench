@@ -70,6 +70,7 @@ export function buildPlans(
     diversityRank?: number;
     forceDiversity?: boolean;
     attempt?: number;
+    baseSeed?: number;
   } = {}
 ): SonicPlan[] {
   const plans: SonicPlan[] = [];
@@ -95,6 +96,7 @@ export function buildOnePlan(
     diversityRank?: number;
     forceDiversity?: boolean;
     attempt?: number;
+    baseSeed?: number;
   } = {}
 ): SonicPlan {
   if (parsed.native) {
@@ -102,6 +104,7 @@ export function buildOnePlan(
       variantIndex,
       diversityRank: options.diversityRank,
       attempt: options.attempt,
+      baseSeed: options.baseSeed,
     });
   }
   const rngSeed = seed >>> 0;
@@ -335,6 +338,7 @@ export function buildOnePlan(
     recipeId,
     tempoGenre: tempoNamed && inTempoWindow(bpm),
     length: parsed.length,
+    modelTarget: parsed.modelTarget,
     briefText: parsed.raw,
     unknownGenres: parsed.unknownGenres?.length ? parsed.unknownGenres : undefined,
     variantAxes: [...preset.axes, `seed:${seed % 1000}`, `recipe:${recipeId.slice(0, 48)}`],

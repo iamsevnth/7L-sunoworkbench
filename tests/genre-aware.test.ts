@@ -54,8 +54,9 @@ describe("genre-aware phrase selection: trap + UKG Dubstep", () => {
     });
 
     it(`keeps the ${label} inside the character window`, () => {
+      const [lo, hi] = mode === "rewrite" ? [MIN_CHARS, MAX_CHARS] : [400, 600];
       for (const p of run(brief, mode)) {
-        assert.ok(p.styles.length >= MIN_CHARS && p.styles.length <= MAX_CHARS, `${p.styles.length}: ${p.styles}`);
+        assert.ok(p.styles.length >= lo && p.styles.length <= hi, `${p.styles.length}: ${p.styles}`);
       }
     });
   }
@@ -98,7 +99,7 @@ describe("genre-aware phrase selection: three genres", () => {
   });
 
   it("stays inside the character window", () => {
-    for (const p of prompts) assert.ok(p.styles.length >= MIN_CHARS && p.styles.length <= MAX_CHARS, p.styles);
+    for (const p of prompts) assert.ok(p.styles.length >= 400 && p.styles.length <= 600, p.styles);
   });
 });
 

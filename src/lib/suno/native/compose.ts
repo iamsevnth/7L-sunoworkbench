@@ -1,20 +1,34 @@
 import { conceptsOf, reconcileMoods } from "../blend.ts";
-import { MIN_CHARS, MAX_CHARS, lengthWindow, vocalBudget } from "../limits.ts";
+import { MIN_CHARS, MAX_CHARS, isProseLength, lengthWindow, vocalBudget } from "../limits.ts";
 import { phraseExcluded } from "../intent.ts";
 import { applyNativeIdentity } from "./identity.ts";
 import { applyTempoGenres, hasTempoGenre, inTempoWindow, windowTempo } from "../tempo-genre.ts";
 import { allowedDeltas, RELATIONAL, withDropDelta } from "../wording.ts";
 import { familyKeys, hasDrops } from "../families.ts";
-import { moodClash, nonEdmBleed } from "../consistency.ts";
+import { bassMusicLeaks, moodClash, nonEdmBleed } from "../consistency.ts";
 import { hashString, mulberry32 } from "../rng.ts";
-import { NativeRoute, NativeParts, ParsedInput, SonicPlan, VocalPreferences } from "../types.ts";
+import { NativeProseParts, NativeRoute, NativeParts, ParsedInput, PromptLength, SonicPlan, VocalPreferences } from "../types.ts";
+import { modelProfile, normalizeModelTarget } from "../v6.ts";
+import { archetypesFor, selectArchetype } from "./archetypes.ts";
 import { GENERAL_SUB, NATIVE_SUBS } from "./catalog.ts";
 import { NativeSub } from "./types.ts";
 
 export const NATIVE_MIN = MIN_CHARS;
 export const NATIVE_MAX = MAX_CHARS;
-/** A production-detail target comfortably inside each window: 875 of 800–975, 735 of 600–850. */
-const NATIVE_FILL = { detailed: 875, tight: 735 } as const;
+/** Target character fill inside each length window. */
+const NATIVE_FILL: Record<PromptLength, number> = {
+  wild: 375,
+  focused: 515,
+  expanded: 740,
+  tight: 675,
+  detailed: 875,
+};
+
+const STABILITY_CUES = [
+  "consistent vocal timbre from verse to chorus",
+  "steady vocal tone across every section",
+  "anchored vocal tone through the hook",
+];
 
 const subById = (id: string): NativeSub => NATIVE_SUBS.find((s) => s.id === id) ?? GENERAL_SUB;
 
@@ -227,8 +241,12 @@ function vocalLine(parsed: ParsedInput, approaches: string[], instrumental: bool
   const own = ownAll.slice(0, detailed ? 3 : 2);
   const processing = processingAll.filter((x) => !own.some((o) => o.toLowerCase().includes(x.toLowerCase().split(/[\s-]+/)[0].slice(0, 6)))).slice(0, detailed ? 3 : v?.processingFromBrief ? 1 : processingAll.length ? 1 : 0);
   const taken = wordsOf([subject, ...own, ...processing].join(" "));
-  const approach = approaches.find((a) => ![...wordsOf(a)].some((w) => w.length > 3 && taken.has(w))) ?? approaches[0];
-  // Over the vocal share (25% Detailed, 15% Tight): the planned approach goes first, then the brief's own
+  const rawApproach = approaches.find((a) => ![...wordsOf(a)].some((w) => w.length > 3 && taken.has(w))) ?? approaches[0];
+  const approach =
+    kind === "vocal chops" && rawApproach
+      ? rawApproach.replace(/\b(?:vocal[- ]chops?|chopped vocal)\b/gi, "chopped hooks")
+      : rawApproach;
+  // Over the vocal share: the planned approach goes first, then the brief's own
   // descriptors from the last, and the effects the brief asked for ("light autotune") go last of all.
   const kept = { own: [...own], processing: [...processing], approach: own.length || processing.length ? "" : approach };
   const line = () => [subject, ...kept.own, ...kept.processing, kept.approach].filter(Boolean).join(", ");
@@ -306,7 +324,7 @@ function nativeDetail(v: ParsedInput["vocals"]): "compact" | "detailed" {
 export function buildNativePlan(
   parsed: ParsedInput,
   seed: number,
-  opts: { variantIndex?: number; diversityRank?: number; attempt?: number } = {}
+  opts: { variantIndex?: number; diversityRank?: number; attempt?: number; baseSeed?: number } = {}
 ): SonicPlan {
   const route = parsed.native as NativeRoute;
   const primary = subById(route.primary);
@@ -314,6 +332,9 @@ export function buildNativePlan(
   const tertiary = route.tertiary ? subById(route.tertiary) : undefined;
   const rng = mulberry32(seed ^ hashString(`${route.primary}|${route.secondary ?? ""}|${route.tertiary ?? ""}|${opts.variantIndex ?? 0}`));
   const rankOffset = (opts.diversityRank ?? 0) + (opts.attempt ?? 0);
+  const modelTarget = normalizeModelTarget(parsed.modelTarget);
+  const profile = modelProfile(modelTarget);
+  const effectiveLength: PromptLength = parsed.length ?? profile.defaultLength;
 
   const instrumental =
     parsed.instrumental ||
@@ -334,6 +355,43 @@ export function buildNativePlan(
   const tempoNamed = hasTempoGenre([route.labels?.primary, route.labels?.secondary, route.labels?.tertiary, route.verbatim, primary.name, secondary?.name, tertiary?.name]);
   if (tempoNamed && parsed.bpm == null) bpm = windowTempo(opts.diversityRank ?? opts.variantIndex ?? 0, rng);
 
+  const allowedWords = [parsed.raw, primary.name, secondary?.name, tertiary?.name,
+    primary.allow, secondary?.allow, tertiary?.allow].filter(Boolean).join(" ");
+  const dancehall = route.primary === "reggae-dancehall";
+
+  const filterPool = (items: string[], allowVocal = false): string[] => {
+    const clean = items.filter((x) => {
+      if (!x || phraseExcluded(x, parsed.exclusions)) return false;
+      if (primary.edm && nonEdmBleed(x, allowedWords).length > 0) return false;
+      if (!primary.edm && bassMusicLeaks(x, allowedWords, dancehall).length > 0) return false;
+      if (instrumental && !allowVocal && VOCAL_WORD.test(x)) return false;
+      return true;
+    });
+    return uniq(clean);
+  };
+
+  // Select a distinct sonic lineage (archetype) per variation rank using a stable batch seed
+  // so sibling variants 0..N-1 always walk distinct lineages before wrapping.
+  const lineagePoolSize = Math.max(1, archetypesFor(route.primary).length);
+  const baseRank = opts.diversityRank ?? opts.variantIndex ?? 0;
+  const attemptShift = (opts.attempt ?? 0) > 4 ? (opts.attempt ?? 0) - 4 : 0;
+  const archRank = baseRank + attemptShift;
+  const archSeed = opts.baseSeed ?? hashString(`${parsed.raw}|${route.primary}`);
+  const archetype = selectArchetype(route.primary, parsed, archRank, archSeed);
+  const subRot = Math.floor(archRank / lineagePoolSize) + (opts.attempt ?? 0);
+  const rotArch = (items: string[], allowVocal = false) => {
+    const ok = filterPool(items, allowVocal);
+    return ok.length > 1 ? rotate(ok, subRot) : ok;
+  };
+
+  const archPocket = rotArch(archetype.pocket);
+  const archVerse = rotArch(archetype.verseMotion);
+  const archLift = rotArch(archetype.liftAction);
+  const archLead = rotArch(archetype.leadAction);
+  const archBass = rotArch(archetype.bassAction);
+  const archVocal = rotArch(archetype.vocalDelivery, true);
+  const archMix = rotArch(archetype.mixSpace);
+
   const bank = (key: keyof NativeSub): string[] => {
     const p = (primary[key] as string[] | undefined) ?? [];
     // A non-EDM secondary (pop, folk) never lends phrases to a bass or rap record.
@@ -349,8 +407,6 @@ export function buildNativePlan(
     const pool = uniq(woven);
     // The existing v5 bleed rule must govern *which* native phrases are eligible,
     // not only reject a completed prompt after the fact.
-    const allowedWords = [parsed.raw, primary.name, secondary?.name, tertiary?.name,
-      primary.allow, secondary?.allow, tertiary?.allow].filter(Boolean).join(" ");
     const withoutExclusions = pool.filter((x) => !phraseExcluded(x, parsed.exclusions) &&
       (!primary.edm || nonEdmBleed(x, allowedWords).length === 0));
     const allowed = instrumental ? withoutExclusions.filter((x) => !VOCAL_WORD.test(x)) : withoutExclusions;
@@ -367,9 +423,10 @@ export function buildNativePlan(
   // A bass or rap record keeps the instruments the brief names (hand percussion, strings, piano) beside its own leads.
   const NAMED_KEEP = /^(?:guitar|strings|piano|Rhodes electric piano|brass|flute|saxophone|harp|organ|hand percussion|chopped sample|mallets|bells)$/;
   const namedInstruments = primary.edm ? (parsed.explicitInstruments ?? []).filter((i) => NAMED_KEEP.test(i)).map((i) => (i === "chopped sample" ? "chopped sample hits" : i)) : [];
+  const userLeads = instrumentPhrases.length ? instrumentPhrases.slice(0, 3) : namedInstruments.slice(0, 2);
   const leads = instrumentPhrases.length
     ? instrumentPhrases.slice(0, 3)
-    : uniq([...namedInstruments.slice(0, 2), ...leadBank]).slice(0, 3);
+    : uniq([...namedInstruments.slice(0, 2), ...archLead, ...leadBank]).slice(0, 4);
 
   const genreWords = [route.labels?.primary, route.labels?.secondary, primary.name, route.verbatim].filter(Boolean).join(" ");
   const moodList = moodsOf(parsed, instrumentPhrases, genreWords);
@@ -398,10 +455,26 @@ export function buildNativePlan(
         : primaryName;
 
   const vocalStyle = styleOf(parsed.vocals, primary.vocalStyle);
-  const approaches = vocalStyle && RAP_KIND[vocalStyle] && (primary.rapVocals?.length || secondary?.rapVocals?.length) ? bank("rapVocals") : bank("vocals");
-  // The vocal clause ("with <vocal line>") keeps within its share of the prompt (25% Detailed, 15% Tight).
-  const budget = vocalBudget(parsed.length) - "with ".length;
-  const vocalSentence = fitVocal(proper(vocalLine(parsed, approaches, instrumental, primary.vocalStyle, budget)), budget);
+  const isRapVocal = !!(vocalStyle && RAP_KIND[vocalStyle]);
+  const baseApproaches = isRapVocal && (primary.rapVocals?.length || secondary?.rapVocals?.length) ? bank("rapVocals") : bank("vocals");
+  const approaches = isRapVocal ? baseApproaches : uniq([...archVocal, ...baseApproaches]);
+  // The vocal clause ("with <vocal line>") keeps within its share of the prompt.
+  const budget = vocalBudget(effectiveLength) - "with ".length;
+  let vocalSentence = fitVocal(proper(vocalLine(parsed, approaches, instrumental, primary.vocalStyle, budget)), budget);
+  // v6.1 Pro adds a concise vocal-stability anchor for sung/rap leads when it fits strictly within budget.
+  if (
+    profile.includeVocalStability &&
+    !instrumental &&
+    vocalSentence &&
+    vocalStyle !== "chops" &&
+    (effectiveLength === "focused" || effectiveLength === "expanded")
+  ) {
+    const cue = STABILITY_CUES[Math.abs(rankOffset) % STABILITY_CUES.length];
+    const withCue = `${vocalSentence}, ${cue}`;
+    if (withCue.length <= budget && !phraseExcluded(cue, parsed.exclusions)) {
+      vocalSentence = withCue;
+    }
+  }
   // A bass-music brief that already has "vocal chops" in its vocal line does not get them again as sound design.
   const noRepeatChops = (list: string[]) => (primary.edm && /\bchop/i.test(vocalSentence) ? list.filter((x) => !/\bchop/i.test(x)) : list);
   const [dLeads, dDrums, dBass, dHarmony, dTextures, dExtras] = distinct([
@@ -420,10 +493,11 @@ export function buildNativePlan(
     const [first, ...rest] = drums;
     return uniq([`${first} plus ${signatures[0]}`, ...signatures.slice(1), ...rest]);
   };
+
   const sections: Record<string, string[]> = {
     leads: dLeads.map(proper),
     vocal: [vocalSentence].filter(Boolean),
-    drums: withSignatures(dDrums),
+    drums: dDrums,
     bass: dBass,
     harmony: dHarmony,
     textures: dTextures,
@@ -437,6 +511,30 @@ export function buildNativePlan(
   const identity = applyNativeIdentity(primary, sections, parsed, opts.diversityRank ?? opts.variantIndex ?? 0, parsed.variationMode ?? "precision");
   Object.assign(sections, identity.sections);
 
+  // Layer the chosen sonic lineage's active clauses ahead of generic catalog entries, while keeping
+  // every user-supplied brief hint first and preserving supporting-genre rhythmic signatures.
+  if (!userDrums.length && archPocket.length) sections.drums = uniq([...archPocket, ...sections.drums]);
+  sections.drums = withSignatures(sections.drums);
+  if (!userBass.length && archBass.length) sections.bass = uniq([...archBass, ...sections.bass]);
+  if (!userMix.length && archMix.length) sections.mix = oneMaster(uniq([...archMix, ...sections.mix]));
+  if (!userArr.length && archLift.length) sections.arrangement = uniq([...archLift, ...sections.arrangement]);
+
+  const prose: NativeProseParts = {
+    pocket: archPocket,
+    verseMotion: archVerse,
+    liftAction: archLift,
+    leadAction: archLead,
+    bassAction: archBass,
+    vocalDelivery: archVocal,
+    mixSpace: archMix,
+    userLeads: userLeads.map(proper),
+    userDrums,
+    userBass,
+    userHarmony,
+    userArrangement: userArr,
+    userMix,
+  };
+
   const parts: NativeParts = {
     genreLabel,
     sections,
@@ -445,6 +543,9 @@ export function buildNativePlan(
     edm: !!primary.edm,
     allow: [primary.allow, secondary?.allow, tertiary?.allow].filter(Boolean).join(" ") || undefined,
     headings: primary.headings ?? (primary.edm ? { bass: "Bass design and chords", textures: "Sound design" } : undefined),
+    archetypeId: archetype.id,
+    archetypeLabel: archetype.label,
+    prose,
   };
   const key = parsed.key;
 
@@ -469,7 +570,7 @@ export function buildNativePlan(
   }
 
   const recipeId = hashString(
-    [route.primary, route.secondary, leads[0], sections.vocal[0], sections.drums[0], sections.era[0], sections.arrangement[0], sections.mix[0], sections.textures[0]].join("|")
+    [route.primary, route.secondary, modelTarget, archetype.id, leads[0], sections.vocal[0], sections.drums[0], sections.bass[0], sections.arrangement[0], sections.mix[0]].join("|")
   ).toString(36);
 
   return {
@@ -480,6 +581,9 @@ export function buildNativePlan(
     arrangementCues: parsed.arrangementCues,
     variationMode: parsed.variationMode,
     sonicIdentity: identity.identity.label,
+    archetypeId: archetype.id,
+    archetypeLabel: archetype.label,
+    modelTarget,
     primaryGenre: genreLabel || "Original",
     secondaryGenre: secondary?.name,
     accentGenre: tertiary?.name,
@@ -501,17 +605,17 @@ export function buildNativePlan(
     soundDesign: sections.textures,
     mix: sections.mix,
     master: [],
-    titlePhrase: [primary.name, moodPrimary, scenes[0] ?? leads[0]].filter(Boolean).join(" "),
+    titlePhrase: [primary.name, archetype.label, moodPrimary].filter(Boolean).join(" "),
     anchors,
     recipeId,
     briefText: parsed.raw,
     native: parts,
     scenes,
     textures: briefTextures,
-    variantAxes: ["lead", "vocal approach", "production era"],
+    variantAxes: [`lineage: ${archetype.label}`, "groove & contrast", "lead & mix"],
     seed,
     tempoGenre: tempoNamed && inTempoWindow(bpm),
-    length: parsed.length,
+    length: effectiveLength,
   };
 }
 
@@ -556,19 +660,14 @@ const rotate = (list: string[], by: number) => (list.length > 1 ? [...list.slice
 /** Sentence frames the Rephrase button cycles through; frame 0 is the original wording. */
 const LEAD_FRAMES = [
   (leads: string, vocal: string) => (vocal ? `Led by ${leads}, with ${vocal}` : `Fully instrumental, led by ${leads}`),
-  (leads: string, vocal: string) => (vocal ? `The lead role goes to ${leads}, with ${vocal}` : `Fully instrumental, with the lead role on ${leads}`),
-  (leads: string, vocal: string) => (vocal ? `Front and center: ${leads}, with ${vocal}` : `Fully instrumental; front and center: ${leads}`),
+  (leads: string, vocal: string) => (vocal ? `Driven by ${leads}, with ${vocal}` : `Fully instrumental, driven by ${leads}`),
+  (leads: string, vocal: string) => (vocal ? `Built on ${leads}, with ${vocal}` : `Fully instrumental, built on ${leads}`),
+  (leads: string, vocal: string) => (vocal ? `Centered on ${leads}, with ${vocal}` : `Fully instrumental, centered on ${leads}`),
 ];
-const DRUM_HEADINGS = ["Drums", "Rhythm section", "Groove"];
-const PRODUCTION_HEADINGS = ["Production", "Mix and production", "Production priorities"];
+const DRUM_HEADINGS = ["Drums", "Groove", "Rhythm", "Beats"];
+const PRODUCTION_HEADINGS = ["Production", "Mix", "Mix tone", "Mix style"];
 
-function compose(plan: SonicPlan, d: Detail, wording = 0): string {
-  const n = plan.native as NativeParts;
-  const s = n.sections;
-  const out: string[] = [];
-  const vary = (list: string[]) => rotate(list, wording);
-  const frame = wording % LEAD_FRAMES.length;
-
+function openingSentence(plan: SonicPlan, n: NativeParts): string {
   // A genre name that carries the tempo ("137 UKG Dubstep") replaces "at 137 BPM"; a label that already
   // says "with" takes the mood after a comma so the opening never reads "with ... with".
   const carried = !!plan.tempoGenre && /\bwith\b/i.test(n.genreLabel);
@@ -577,7 +676,266 @@ function compose(plan: SonicPlan, d: Detail, wording = 0): string {
   const key = plan.key ? ` in ${plan.key}` : "";
   const meter = plan.meter ? `, ${plan.meter}` : "";
   const head = n.genreLabel ? `${n.genreLabel} at ${plan.bpm} BPM${meter}${key}` : `${plan.bpm} BPM${meter}${key}`;
-  out.push(sentence(`${head}${mood}${scene}`));
+  return sentence(`${head}${mood}${scene}`);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* v6.1 / v6.1-Wild Verb-Driven Prose Renderer (Wild 280–460 & Focused 400–600)               */
+/* ------------------------------------------------------------------------------------------ */
+
+interface ProseDetail {
+  includeVerse: boolean;
+  includeLift: boolean;
+  includeHarmony: boolean;
+  includeTextures: boolean;
+  includeMix: boolean;
+  includeEra: boolean;
+  includeEnding: boolean;
+  compactInst: boolean;
+  compactLead: boolean;
+  extraTextures: number;
+}
+
+const PROSE_GROOVE_FRAMES = [
+  (pocket: string, lead: string, bass: string, isClause: boolean) =>
+    isClause
+      ? `Built on ${pocket}, where ${lead}${bass ? `, while ${bass}` : ""}`
+      : `Built on ${pocket}, led by ${lead}${bass ? `, while ${bass}` : ""}`,
+  (pocket: string, lead: string, bass: string, isClause: boolean) =>
+    isClause
+      ? `Anchored by ${pocket}; ${lead}${bass ? `, as ${bass}` : ""}`
+      : `Anchored by ${pocket}, with ${lead}${bass ? `, as ${bass}` : ""}`,
+  (pocket: string, lead: string, bass: string, isClause: boolean) =>
+    isClause
+      ? `Driven by ${pocket}; ${lead}${bass ? `, while ${bass}` : ""}`
+      : `Driven by ${pocket}, featuring ${lead}${bass ? `, while ${bass}` : ""}`,
+  (pocket: string, lead: string, bass: string, isClause: boolean) =>
+    isClause
+      ? `Grounded in ${pocket}; ${lead}${bass ? `, as ${bass}` : ""}`
+      : `Grounded in ${pocket}, centering ${lead}${bass ? `, as ${bass}` : ""}`,
+  (pocket: string, lead: string, bass: string, isClause: boolean) =>
+    isClause
+      ? `Centered on ${pocket}; ${lead}${bass ? `, while ${bass}` : ""}`
+      : `Centered on ${pocket}, led by ${lead}${bass ? `, while ${bass}` : ""}`,
+];
+
+const PROSE_POCKET_ONLY_FRAMES = [
+  (pocket: string, bass: string) => (bass ? `Built on ${pocket}, while ${bass}` : `Built on ${pocket}`),
+  (pocket: string, bass: string) => (bass ? `Anchored by ${pocket}, as ${bass}` : `Anchored by ${pocket}`),
+  (pocket: string, bass: string) => (bass ? `Driven by ${pocket}, while ${bass}` : `Driven by ${pocket}`),
+  (pocket: string, bass: string) => (bass ? `Grounded in ${pocket}, as ${bass}` : `Grounded in ${pocket}`),
+  (pocket: string, bass: string) => (bass ? `Centered on ${pocket}, while ${bass}` : `Centered on ${pocket}`),
+];
+
+const PROSE_CONTRAST_FRAMES = [
+  (verse: string, lift: string) => `${capFirst(verse)}, then ${lift}`,
+  (verse: string, lift: string) => `Open with ${verse} before ${lift}`,
+  (verse: string, lift: string) => `${capFirst(verse)}, opening as ${lift}`,
+  (verse: string, lift: string) => `${capFirst(verse)}, lifting as ${lift}`,
+];
+
+const PROSE_VOCAL_FRAMES = [
+  (vocal: string) => (/^vocal\b/i.test(vocal) ? `Topline features ${vocal}` : `Vocals feature ${vocal}`),
+  (vocal: string) => `Delivered as ${vocal}`,
+  (vocal: string) => (/^vocal\b/i.test(vocal) ? `Centered on ${vocal}` : `Fronted by ${vocal}`),
+  (vocal: string) => `Carried by ${vocal}`,
+];
+
+const PROSE_INST_FRAMES = [
+  (lead: string) => `Strictly instrumental, letting ${lead} carry the melodic focus`,
+  (lead: string) => `Purely instrumental, with ${lead} leading the topline`,
+  (lead: string) => `Fully instrumental, centered on ${lead}`,
+  (lead: string) => `Instrumental throughout, keeping ${lead} forward`,
+];
+
+const PROSE_INST_SHORT = [
+  "Strictly instrumental",
+  "Purely instrumental",
+  "Fully instrumental",
+  "Instrumental throughout",
+];
+
+const PROSE_MIX_FRAMES = [
+  (mix: string) => `Mix prioritizes ${mix}`,
+  (mix: string) => `Mixed for ${mix}`,
+  (mix: string) => `Mix leans on ${mix}`,
+  (mix: string) => `Mix focuses on ${mix}`,
+  (mix: string) => `Balanced for ${mix}`,
+];
+
+function composeProse(plan: SonicPlan, d: ProseDetail, wording = 0): string {
+  const n = plan.native as NativeParts;
+  const s = n.sections;
+  const p = n.prose;
+  const frame = wording % 4;
+  const gFrame = wording % PROSE_GROOVE_FRAMES.length;
+  const mFrame = wording % PROSE_MIX_FRAMES.length;
+  const out: string[] = [openingSentence(plan, n)];
+
+  const pocket = s.drums[0] ?? p?.pocket[0] ?? "";
+  // User-named instruments always stay verbatim in the lead role.
+  const userLeadText = p?.userLeads.length ? listOf(p.userLeads) : "";
+  const lead = userLeadText || s.leads[0] || p?.leadAction[0] || "";
+  const leadIsClause = !userLeadText && !!p?.leadAction.includes(lead);
+  // Keep s.bass[0] verbatim mid-sentence so A/B bass-articulation swaps always match cleanly.
+  const bass = s.bass[0] ?? "";
+
+  const effectiveLead = d.compactLead ? "" : lead;
+  if (pocket && effectiveLead) {
+    out.push(sentence(PROSE_GROOVE_FRAMES[gFrame](pocket, effectiveLead, bass, leadIsClause)));
+  } else if (pocket) {
+    out.push(sentence(PROSE_POCKET_ONLY_FRAMES[gFrame](pocket, bass)));
+  } else if (lead) {
+    out.push(sentence(bass ? `Led by ${lead}, while ${bass}` : `Led by ${lead}`));
+  } else if (bass) {
+    out.push(sentence(`Low end locks in as ${bass}`));
+  }
+
+  // Verse → chorus / drop contrast sentence (or user arrangement cue).
+  const verse = d.includeVerse ? (p?.verseMotion[0] ?? "") : "";
+  const lift = d.includeLift ? (p?.userArrangement.length ? listOf(p.userArrangement) : (s.arrangement[0] ?? p?.liftAction[0] ?? "")) : "";
+  if (verse && lift) {
+    out.push(sentence(PROSE_CONTRAST_FRAMES[frame](verse, lift)));
+  } else if (lift) {
+    out.push(sentence(capFirst(lift)));
+  } else if (verse) {
+    out.push(sentence(capFirst(verse)));
+  }
+
+  // Vocal or strictly instrumental line.
+  const vocal = s.vocal[0];
+  if (vocal) {
+    out.push(sentence(PROSE_VOCAL_FRAMES[frame](lowerFirst(vocal))));
+  } else if (d.compactInst) {
+    out.push(sentence(PROSE_INST_SHORT[frame]));
+  } else {
+    const instLead = userLeadText || (p?.leadAction[0] ? p.leadAction[0].split(/\s+(?:swell|surge|cut|carve|slice|glide|weave|chime|bounce|ripple|pulse|bloom|shimmer|drive|anchor|carry|ride|punctuate|float|layer|echo|ring|sing|play|strum|pick|riff|chug|soar|wash|sweep|stutter|sparkle|stab|flicker|lock|roll|move|flow)\b/i)[0] : s.leads[0]) || "the lead instruments";
+    out.push(sentence(PROSE_INST_FRAMES[frame](instLead)));
+  }
+
+  // Harmony and textures (brief textures always stay; extra catalog textures only added when needed).
+  const harmonyItems = d.includeHarmony ? take(s.harmony, p?.userHarmony.length ? p.userHarmony.length : 1) : [];
+  const texCount = d.includeTextures ? Math.max(n.textures.length, 1 + d.extraTextures) : n.textures.length;
+  const texItems = texCount > 0 ? nearDistinct(take(s.textures, texCount)) : [];
+  const colorParts = [...harmonyItems, ...texItems];
+  if (colorParts.length) {
+    const colorOpeners = ["Layered with", "Colored by", "Textured with", "Accented with"];
+    out.push(sentence(`${colorOpeners[frame]} ${listOf(rotate(colorParts, wording))}`));
+  }
+
+  // Mix space & optional era color.
+  const cleanMixes = s.mix.filter((x) => !/\bmaster/i.test(x));
+  const mixList = d.includeMix ? take(cleanMixes, p?.userMix.length ? Math.min(2, p.userMix.length) : 1) : [];
+  const eraList = d.includeEra ? take(s.era, 1) : [];
+  const prodItems = [...eraList, ...mixList];
+  if (prodItems.length) {
+    out.push(sentence(PROSE_MIX_FRAMES[mFrame](listOf(rotate(prodItems, wording)))));
+  }
+
+  if (d.includeEnding && s.ending.length) {
+    out.push(s.ending[0]);
+  }
+
+  const text = out.join(" ").replace(/\s{2,}/g, " ").replace(/\s+([,.])/g, "$1").trim();
+  return applyTempoGenres(text, plan.bpm, !!plan.tempoGenre);
+}
+
+function renderProse(plan: SonicPlan, wording = 0): string {
+  const n = plan.native as NativeParts;
+  const p = n.prose;
+  const length: PromptLength = plan.length ?? "focused";
+  const { min, max } = lengthWindow(length);
+  const fill = NATIVE_FILL[length];
+  const isWild = length === "wild";
+
+  const hasUserTex = n.textures.length > 0;
+  const hasUserHarm = (p?.userHarmony.length ?? 0) > 0;
+  const hasUserArr = (p?.userArrangement.length ?? 0) > 0;
+  const hasUserMix = (p?.userMix.length ?? 0) > 0;
+
+  const d: ProseDetail = {
+    includeVerse: !isWild,
+    includeLift: !isWild || hasUserArr,
+    includeHarmony: hasUserHarm,
+    includeTextures: hasUserTex,
+    includeMix: true,
+    includeEra: false,
+    includeEnding: false,
+    compactInst: false,
+    compactLead: false,
+    extraTextures: 0,
+  };
+
+  let text = composeProse(plan, d);
+
+  // 1. Over target ceiling: shed optional non-user clauses cleanly while preserving every user anchor.
+  const shrinkOrder: Array<() => boolean> = [
+    () => (d.includeEnding ? ((d.includeEnding = false), true) : false),
+    () => (d.includeEra ? ((d.includeEra = false), true) : false),
+    () => (d.extraTextures > 0 ? ((d.extraTextures -= 1), true) : false),
+    () => (d.includeHarmony && !hasUserHarm ? ((d.includeHarmony = false), true) : false),
+    () => (d.includeTextures && !hasUserTex ? ((d.includeTextures = false), true) : false),
+    () => (d.includeVerse ? ((d.includeVerse = false), true) : false),
+    () => (d.includeLift && !hasUserArr ? ((d.includeLift = false), true) : false),
+    () => (d.includeMix && !hasUserMix ? ((d.includeMix = false), true) : false),
+    () => (!d.compactInst && !n.sections.vocal[0] ? ((d.compactInst = true), true) : false),
+    () => (!d.compactLead && !(p?.userLeads.length) ? ((d.compactLead = true), true) : false),
+  ];
+  for (const step of shrinkOrder) {
+    if (text.length <= max) break;
+    if (step()) text = composeProse(plan, d);
+  }
+
+  // 2. Under fill (or under min): add meaningful musical detail one clause at a time without exceeding max.
+  const growOrder: Array<() => ProseDetail | null> = isWild
+    ? [
+        () => (!d.includeLift ? { ...d, includeLift: true } : null),
+        () => (!d.includeMix ? { ...d, includeMix: true } : null),
+        () => (!d.includeTextures ? { ...d, includeTextures: true } : null),
+        () => (!d.includeHarmony ? { ...d, includeHarmony: true } : null),
+        () => (!d.includeVerse ? { ...d, includeVerse: true } : null),
+        () => (!d.includeEra ? { ...d, includeEra: true } : null),
+        () => (!d.includeEnding ? { ...d, includeEnding: true } : null),
+        () => (d.extraTextures < 2 ? { ...d, includeTextures: true, extraTextures: d.extraTextures + 1 } : null),
+      ]
+    : [
+        () => (!d.includeVerse ? { ...d, includeVerse: true } : null),
+        () => (!d.includeLift ? { ...d, includeLift: true } : null),
+        () => (!d.includeMix ? { ...d, includeMix: true } : null),
+        () => (!d.includeTextures ? { ...d, includeTextures: true } : null),
+        () => (!d.includeHarmony ? { ...d, includeHarmony: true } : null),
+        () => (!d.includeEra ? { ...d, includeEra: true } : null),
+        () => (!d.includeEnding ? { ...d, includeEnding: true } : null),
+        () => (d.extraTextures < 2 ? { ...d, includeTextures: true, extraTextures: d.extraTextures + 1 } : null),
+        () => (d.extraTextures < 3 ? { ...d, includeTextures: true, extraTextures: d.extraTextures + 1 } : null),
+      ];
+
+  for (const nextTrial of growOrder) {
+    if (text.length >= fill && text.length >= min) break;
+    const trial = nextTrial();
+    if (!trial) continue;
+    const candidate = composeProse(plan, trial);
+    if (candidate.length <= max && candidate.length > text.length) {
+      Object.assign(d, trial);
+      text = candidate;
+    }
+  }
+
+  return wording > 0 ? composeProse(plan, d, wording) : text;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Expanded / Legacy Structured Renderer (Expanded 600–900, Tight 600–850, Detailed 800–975)  */
+/* ------------------------------------------------------------------------------------------ */
+
+function compose(plan: SonicPlan, d: Detail, wording = 0): string {
+  const n = plan.native as NativeParts;
+  const s = n.sections;
+  const out: string[] = [];
+  const vary = (list: string[]) => rotate(list, wording);
+  const frame = wording % LEAD_FRAMES.length;
+
+  out.push(openingSentence(plan, n));
 
   const leads = listOf(vary(take(s.leads, d.leads)));
   const vocal = s.vocal[0];
@@ -616,14 +974,19 @@ function compose(plan: SonicPlan, d: Detail, wording = 0): string {
 }
 
 export function renderNative(plan: SonicPlan, wording = 0): string {
+  if (isProseLength(plan.length)) {
+    return renderProse(plan, wording);
+  }
   const n = plan.native as NativeParts;
-  const fill = NATIVE_FILL[plan.length ?? "detailed"];
-  const { max } = lengthWindow(plan.length);
+  const length: PromptLength = plan.length ?? "expanded";
+  const fill = NATIVE_FILL[length];
+  const { max } = lengthWindow(length);
+  const maxPerSlot = length === "expanded" ? 2 : 4;
   const d: Detail = {
     leads: 1,
     drums: 1,
     bass: 1,
-    harmony: 1,
+    harmony: length === "tight" ? 0 : 1,
     // The brief's own textures always stay.
     textures: Math.max(1, n.textures.length),
     extras: 0,
@@ -636,7 +999,8 @@ export function renderNative(plan: SonicPlan, wording = 0): string {
   // Sparse banks (jazz) need more than one pass; later passes also deepen drums and bass.
   for (const key of [...GROW, ...GROW, "drums", "bass", "drums", "bass", "harmony", "leads"] as (keyof Detail)[]) {
     if (text.length >= fill) break;
-    const trial = { ...d, [key]: Math.min(d[key] + 1, key === "arrangement" || key === "ending" || key === "era" ? 1 : 4) };
+    const cap = key === "arrangement" || key === "ending" || key === "era" ? 1 : maxPerSlot;
+    const trial = { ...d, [key]: Math.min(d[key] + 1, cap) };
     if (trial[key] === d[key]) continue;
     const next = compose(plan, trial);
     if (next.length <= max) {

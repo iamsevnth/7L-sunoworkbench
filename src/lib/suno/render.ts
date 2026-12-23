@@ -140,7 +140,7 @@ function hasRichVocalDescription(vocals: SonicPlan["vocals"]): boolean {
   return words >= 4;
 }
 
-const VOCAL_SENTENCE = /(?:^|(?<=[.!?]\s))(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Topline features)[^.]*\./;
+const VOCAL_SENTENCE = /(?:^|(?<=[.!?]\s))(?:Vocal performance features|Lead vocals deliver|Vocals center on|Vocal delivery showcases|Vocals feature|Topline features)[^.]*\./;
 
 /**
  * Characters the vocal description takes in a prompt: the vocal sentence, or the native "with <vocal>"
@@ -250,7 +250,7 @@ const SHRINK_STEPS: [keyof Detail, number][] = [
   ["prod", 0], ["inst", 6], ["sd", 1], ["mix", 2], ["inst", 5], ["harm", 1], ["behavior", 1], ["inst", 4],
   ["sd", 0], ["groove", 1], ["inst", 3], ["drums", 2], ["bass", 2], ["arr", 2], ["inst", 2], ["harm", 0],
   ["groove", 0], ["behavior", 0], ["inst", 1], ["drums", 1], ["mix", 1], ["delta", 0], ["arr", 1], ["mel", 0],
-  ["inst", 0],
+  ["inst", 0], ["bass", 1], ["arr", 0], ["mix", 0],
 ];
 
 /** Under the window: add detail in order of value before any generic sentence is used. */
@@ -366,7 +366,7 @@ function compose(plan: SonicPlan, wording = 0): string {
 }
 
 /** Openers for the vocal sentence; each takes the same noun phrase, so swapping one changes no fact. */
-const VOCAL_HEADS = ["Vocal performance features", "Lead vocals deliver", "Vocals center on", "Vocal delivery showcases", "Topline features"];
+const VOCAL_HEADS = ["Vocal performance features", "Lead vocals deliver", "Vocals center on", "Vocal delivery showcases", "Vocals feature"];
 
 /**
  * The presentation of a Rephrase: different sentence frames (each differs from the original's) and vocal
@@ -404,7 +404,7 @@ const DRUM_FORMS = [
  */
 const HOOK_BASS_FORMS = [
   (hook: string, bass: string, behavior: string) =>
-    `The hook sits on ${hook}, with ${bass} answering in the gaps between kick accents${behavior ? `, moving through ${behavior}` : ""}.`,
+    `The hook sits on ${hook}, with ${bass} answering in the gaps${behavior ? `, moving through ${behavior}` : ""}.`,
   (hook: string, bass: string, behavior: string) =>
     `The hook rides on ${hook} while the low end answers with ${bass}${behavior ? `, moving through ${behavior}` : ""}.`,
   (hook: string, bass: string, behavior: string) =>
@@ -554,6 +554,13 @@ function vocalSection(plan: SonicPlan, rng: () => number, fits: (p: string) => b
   const isRapStyle =
     RAP_STYLES.has(plan.vocals.style ?? "") || families.includes("rap") || families.includes("drill");
   if (!plan.vocals.present) {
+    if (plan.length === "wild" || plan.length === "focused") {
+      return pick2(rng, [
+        "Strictly instrumental, with bass movement and motifs carrying the lead.",
+        "Purely instrumental, driven by rhythmic space and melodic synth hooks.",
+        "Instrumental arrangement where percussion and lead lines hold center stage.",
+      ]);
+    }
     return pick2(rng, [
       "Arrangement stays strictly instrumental, letting bass motifs and atmospheric textures lead the melodic hook role.",
       "Composed as a pure instrumental cut, driven by bass movement and rhythmic space rather than a lead vocal.",

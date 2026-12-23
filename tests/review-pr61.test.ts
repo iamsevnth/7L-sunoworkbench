@@ -98,7 +98,7 @@ describe("PR #61 review", () => {
     assert.equal(ok.ok, true, ok.problems.join("; "));
     assert.deepEqual(Object.keys(recheckWordings({ 0: { text: ok.text, source: "assistant" } }, [engine])), ["0"]);
     // Drifted from the engine's wording (details dropped): rejected up front, not lost later.
-    const drifted = good.replace(/Textures?:[^.]*\./, "").replace(/Production[^:]*:[^.]*\./, "");
+    const drifted = good.split(/(?<=\.)\s+/).slice(0, -2).join(" ");
     const bad = checkAssistantAnswer(drifted, shown, engine);
     assert.equal(bad.ok, false);
   });

@@ -65,14 +65,14 @@ describe("Prompt Length", () => {
 
   it("Tight prompts are shorter than Detailed ones for the same brief and seed", () => {
     for (const brief of BRIEFS) {
-      const d = generateStylesPrompts(brief, { count: 1, seed: 7 }).prompts[0];
+      const d = generateStylesPrompts(brief, { count: 1, seed: 7, length: "detailed" }).prompts[0];
       const t = generateStylesPrompts(brief, { count: 1, seed: 7, length: "tight" }).prompts[0];
       assert.ok(t.characters < d.characters, `${brief}: ${t.characters} vs ${d.characters}`);
     }
   });
 
   it("the Instrumental toggle works the same at either length", () => {
-    for (const length of ["detailed", "tight"] as const) {
+    for (const length of ["wild", "focused", "expanded", "detailed", "tight"] as const) {
       for (const p of generateStylesPrompts("Trap + UKG Dubstep, dark", { count: 3, seed: 7, length, instrumentalDefault: true }).prompts) {
         assert.equal(p.plan.vocals.present, false, p.styles);
         assert.equal(vocalPortion(p.styles, p.plan), 0);
@@ -84,15 +84,15 @@ describe("Prompt Length", () => {
   });
 
   it("the length gate follows the plan: a Detailed prompt fails the Tight window", () => {
-    const d = generateStylesPrompts("Trap + UKG Dubstep, dark", { count: 1, seed: 7 }).prompts[0];
+    const d = generateStylesPrompts("Trap + UKG Dubstep, dark", { count: 1, seed: 7, length: "detailed" }).prompts[0];
     assert.ok(d.characters > 850, String(d.characters));
     assert.equal(validatePrompt(d.styles, { ...d.plan, length: "tight" }).hardGates.characterRange, false);
   });
 
   it("Fix mode keeps the Detailed window", () => {
-    const pasted = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7 }).prompts[0].styles;
-    const p = generateStylesPrompts(pasted, { count: 1, seed: 7, mode: "rewrite", length: "tight" }).prompts[0];
-    assert.equal(p.plan.length, undefined);
+    const pasted = generateStylesPrompts("house, uplifting, piano", { count: 1, seed: 7, length: "detailed" }).prompts[0].styles;
+    const p = generateStylesPrompts(pasted, { count: 1, seed: 7, mode: "rewrite" }).prompts[0];
+    assert.equal(p.plan.length, "detailed");
     assert.ok(p.characters >= 800, String(p.characters));
   });
 });

@@ -59,7 +59,7 @@ describe("song, world and ambient genres", () => {
         assert.match(p.styles, genre, p.styles);
         assert.doesNotMatch(p.styles, DROP_WORDS, p.styles);
         assert.doesNotMatch(p.styles, BASS_MUSIC_WORDS, p.styles);
-        assert.ok(p.characters >= MIN_CHARS && p.characters <= MAX_CHARS, `${p.characters}`);
+        assert.ok(p.characters >= 400 && p.characters <= 600, `${p.characters}`);
       }
     });
   }
@@ -112,7 +112,7 @@ describe("whole library sweep", () => {
         for (const p of generateStylesPrompts(genre.name, { count: 2, seed }).prompts) {
           const families = familyKeys([p.plan.primaryGenre, p.plan.secondaryGenre, p.plan.accentGenre]);
           const fail = (why: string) => failures.push(`${genre.name} (seed ${seed}): ${why}`);
-          if (p.characters < MIN_CHARS || p.characters > MAX_CHARS) fail(`${p.characters} characters`);
+          if (p.characters < 400 || p.characters > 600) fail(`${p.characters} characters`);
           if (NEGATIVE_RE.test(p.styles) || ARTIST_LEAK_RE.test(p.styles)) fail("negative wording or artist name");
           if (!hasDrops(families) && DROP_WORDS.test(p.styles)) fail("drop wording");
           // Genre names ("UKG Dubstep") are not sound vocabulary, so only the compiler's own phrases are checked.

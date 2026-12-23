@@ -10,7 +10,7 @@ import { rephrase } from "../src/lib/suno/rephrase.ts";
 import { recheckWordings } from "../src/hooks/useStylesWorkbench.ts";
 import type { PromptLength } from "../src/lib/suno/types.ts";
 
-const detailed = generateStylesPrompts("Dark melodic dubstep at 150 BPM, female lead vocal, cinematic strings", { count: 1, seed: 7 }).prompts[0];
+const detailed = generateStylesPrompts("Dark melodic dubstep at 150 BPM, female lead vocal, cinematic strings", { count: 1, seed: 7, length: "detailed" }).prompts[0];
 const reorder = (t: string) => t.split(/(?<=\.)\s+/).reverse().join(" ");
 
 describe("AI and assistant wording: the chosen window, genres and vocal cap", () => {
@@ -44,7 +44,7 @@ describe("AI and assistant wording: the chosen window, genres and vocal cap", ()
 
   it("still accepts faithful rewordings across briefs and both lengths", () => {
     for (const b of ["Trap + UKG Dubstep, dark, female vocals", "indie folk ballad, warm acoustic guitar, breathy female alto vocals", "house, uplifting, piano", "neo soul, smoky female vocals"]) {
-      for (const length of ["detailed", "tight"] as const) {
+      for (const length of ["wild", "focused", "expanded", "detailed", "tight"] as const) {
         for (const p of generateStylesPrompts(b, { count: 2, seed: 7, length }).prompts) {
           const r = checkAiRewrite(reorder(p.styles), p);
           assert.equal(r.ok, true, `${b} ${length}: ${r.problems.join("; ")}`);
@@ -70,9 +70,9 @@ describe("conflicting tempo-genre numbers in a brief", () => {
 });
 
 describe("saved sessions", () => {
-  it("an unknown stored length is read as Detailed instead of crashing", () => {
-    assert.equal(lengthWindow("compact" as unknown as PromptLength), LENGTH_WINDOWS.detailed);
-    assert.equal(lengthWindow(undefined), LENGTH_WINDOWS.detailed);
+  it("an unknown stored length is read as Focused instead of crashing", () => {
+    assert.equal(lengthWindow("compact" as unknown as PromptLength), LENGTH_WINDOWS.focused);
+    assert.equal(lengthWindow(undefined), LENGTH_WINDOWS.focused);
   });
 
   it("restored card wordings are checked again; tampered or misplaced ones are dropped", () => {

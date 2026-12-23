@@ -8,8 +8,10 @@ export interface ParsedInput {
   /** Genres the blend resolver merged or dropped, and tempo conflicts, as readable notes. */
   genreNotes?: string[];
   bpm?: number;
-  /** Prompt length the user chose; Detailed when unset. */
+  /** Prompt length the user chose; defaults to model target ("focused" for v6.1, "wild" for v6.1-wild). */
   length?: PromptLength;
+  /** Target Suno model shaping prompt length, section density, and vocal cues. */
+  modelTarget?: SunoModelTarget;
   key?: string;
   meter?: string;
   tempoMentions?: TempoMention[];
@@ -61,6 +63,25 @@ export interface NativeRoute {
   labels?: { primary?: string; secondary?: string; tertiary?: string };
 }
 
+/** Verb-driven clauses chosen from the selected sonic lineage for v6.1 / v6.1-Wild prose rendering. */
+export interface NativeProseParts {
+  pocket: string[];
+  verseMotion: string[];
+  liftAction: string[];
+  leadAction: string[];
+  bassAction: string[];
+  vocalDelivery: string[];
+  mixSpace: string[];
+  /** Explicit user-supplied instrument phrases or named instruments that must stay prominent. */
+  userLeads: string[];
+  /** Explicit user-supplied hints that must survive tightening. */
+  userDrums: string[];
+  userBass: string[];
+  userHarmony: string[];
+  userArrangement: string[];
+  userMix: string[];
+}
+
 /** The native pipeline's section banks, already rotated for this variant. */
 export interface NativeParts {
   genreLabel: string;
@@ -72,6 +93,11 @@ export interface NativeParts {
   /** Words the genre makes legitimate for the bleed gate. */
   allow?: string;
   headings?: { bass?: string; textures?: string };
+  /** Selected sonic lineage (archetype) id and human label for v6.1 diversity. */
+  archetypeId?: string;
+  archetypeLabel?: string;
+  /** Filtered verb-driven clauses for Focused / Wild prose rendering. */
+  prose?: NativeProseParts;
 }
 
 export interface VocalPreferences {
@@ -170,12 +196,26 @@ export interface SonicPlan {
    * writes the number inside the genre name and names no separate BPM (see tempo-genre.ts).
    */
   tempoGenre?: boolean;
-  /** Prompt length the user chose: Detailed (800–975) or Tight (600–850). */
+  /** Prompt length the user chose: Wild (280–460), Focused (400–600), Expanded (600–900), plus legacy Tight/Detailed. */
   length?: PromptLength;
+  /** Target Suno model shaping density, prose style, and vocal-stability cues. */
+  modelTarget?: SunoModelTarget;
+  /** Selected sonic lineage (archetype) id and readable label. */
+  archetypeId?: string;
+  archetypeLabel?: string;
 }
 
-/** Detailed prompts target 800–975 characters, Tight ones 600–850. */
-export type PromptLength = "detailed" | "tight";
+/** Target Suno model family. */
+export type SunoModelTarget = "v6.1" | "v6.1-wild" | "v6-mini";
+
+/**
+ * Prompt length targets:
+ * - wild:     280–460 chars (v6.1-wild melodic breathing room)
+ * - focused:  400–600 chars (default for v6.1 Pro / v6-mini)
+ * - expanded: 600–900 chars (fuller multi-layer production detail)
+ * Legacy "tight" (600–850) and "detailed" (800–975) remain accepted for saved sessions and callers.
+ */
+export type PromptLength = "wild" | "focused" | "expanded" | "tight" | "detailed";
 
 export interface HardGates {
   characterRange: boolean;
@@ -223,6 +263,7 @@ export interface HistoryPromptItem {
   primaryGenre?: string;
   secondaryGenre?: string;
   accentGenre?: string;
+  archetypeLabel?: string;
   recipeId?: string;
 }
 
@@ -236,5 +277,7 @@ export interface HistoryEntry {
   instrumentalDefault?: boolean;
   /** The Length setting when this entry was generated (v5.8.0+). */
   promptLength?: PromptLength;
+  /** The Suno Model Target when this entry was generated (v6.1 overhaul). */
+  modelTarget?: SunoModelTarget;
   prompts: HistoryPromptItem[];
 }

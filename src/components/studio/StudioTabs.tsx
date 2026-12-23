@@ -16,7 +16,7 @@ export const STUDIO_TABS: StudioTab[] = [
   {
     route: "styles",
     title: "Styles Compiler",
-    subtitle: "800–975 character Styles prompts",
+    subtitle: "v6.1 Pro & Wild Styles prompts",
     badge: `${LIBRARY_STATS.genres} Genres`,
     icon: "audio",
     tile: "blue",

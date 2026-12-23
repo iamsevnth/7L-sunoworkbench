@@ -4,7 +4,7 @@
  * The Workbench sends nothing anywhere; Chrome runs the model on this computer.
  */
 import type { PromptCandidate } from "../suno/types.ts";
-import { rewordInstruction } from "./check.ts";
+import { rewordInstruction, type AiRewriteMode } from "./check.ts";
 
 export type AiAvailability = "unavailable" | "downloadable" | "downloading" | "available";
 
@@ -40,20 +40,25 @@ export async function aiAvailability(): Promise<AiAvailability> {
 /** Asks the model for new wording. The caller must pass the result through checkAiRewrite. */
 export async function rewordOnDevice(
   original: PromptCandidate,
-  opts: { signal?: AbortSignal; onDownload?: (fraction: number) => void } = {},
+  opts: { signal?: AbortSignal; onDownload?: (fraction: number) => void; mode?: AiRewriteMode } = {},
 ): Promise<string> {
   const lm = api();
   if (!lm) throw new Error("On-device AI is not available in this browser.");
+  const mode = opts.mode ?? "strict";
   const session = await lm.create({
     ...OPTIONS,
     signal: opts.signal,
-    initialPrompts: [{ role: "system", content: rewordInstruction(original) }],
+    initialPrompts: [{ role: "system", content: rewordInstruction(original, mode) }],
     monitor(m: EventTarget) {
       m.addEventListener("downloadprogress", (e) => opts.onDownload?.((e as Event & { loaded?: number }).loaded ?? 0));
     },
   });
   try {
-    return await session.prompt(original.styles, { signal: opts.signal });
+    const input =
+      mode === "polish" && original.plan.briefText
+        ? `Brief: ${original.plan.briefText}\nCompiled blueprint: ${original.styles}`
+        : original.styles;
+    return await session.prompt(input, { signal: opts.signal });
   } finally {
     session.destroy?.();
   }
