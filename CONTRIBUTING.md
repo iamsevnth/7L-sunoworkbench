@@ -15,7 +15,7 @@ Thank you for helping improve Suno Workbench. Keep contributions focused, reprod
 Suno Workbench requires Node.js 22 or later.
 
 ```bash
-git clone https://github.com/iamsevnth/suno-workbench.git
+git clone https://github.com/iamsevnth/7L-sunoworkbench.git
 cd suno-workbench
 npm ci
 ```
