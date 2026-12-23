@@ -37,7 +37,7 @@ No installation is required for normal use. Open https://sunoworkbench.com in a 
 
 Requirements:
 
-- Node.js 22 or later
+- Node.js 24 LTS or later (`.nvmrc` is `24`)
 - npm
 - Git
 
