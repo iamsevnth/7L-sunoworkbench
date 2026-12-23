@@ -90,6 +90,6 @@ Keep generated or incidental files out of commits unless they are part of the su
 
 ## Licensing
 
-Do not submit code, text, media, or other material unless you have the right to contribute it. This contribution guide does not change the repository's existing licensing status or grant a new open-source license.
+Do not submit code, text, media, or other material unless you have the right to contribute it. Contributions submitted to this repository are licensed under the project's [Apache License 2.0](LICENSE).
 
 Third-party components must retain their required license and attribution notices.

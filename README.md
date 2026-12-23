@@ -344,7 +344,7 @@ There is not currently a standalone <code>CHANGELOG.md</code>. Future release no
 
 ## License
 
-No open-source license is currently declared for the Suno Workbench application code in this repository. Public source visibility does not by itself grant reuse, modification, redistribution, or relicensing rights.
+Suno Workbench application code is licensed under the **[Apache License 2.0](LICENSE)** (Copyright 2026 SEVNTHLABS). Per Section 6 of Apache-2.0, this license does not grant permission to use trade names, trademarks, service marks, or product names (including "Suno Workbench", "SEVNTHLABS", and "7L").
 
 Third-party assets and components retain their own licenses, including:
 
@@ -352,7 +352,7 @@ Third-party assets and components retain their own licenses, including:
 - Lucide — ISC License; and
 - GitHub Octicons — MIT License.
 
-Those third-party licenses apply to their respective components and do not change the licensing status of the Suno Workbench application code.
+Those third-party licenses apply to their respective components.
 
 ## Credits
 
