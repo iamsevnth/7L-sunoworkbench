@@ -1,25 +1,11 @@
-# Weekly update pull requests for npm packages and GitHub Actions. Each runs the full test and
-# build workflow before it can be merged.
+# SUNO Workbench — Strict Default-Deny
+# Change contract: SWB-SEC-REM-001
+#
+# Scheduled dependency version updates are disabled.
+# Dependency acquisition and updates require separate approval.
+#
+# Passive vulnerability alerts are governed separately
+# through repository security settings.
+
 version: 2
-updates:
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    ignore:
-      # The site builds and tests on Node.js 24 LTS (deploy.yml / .nvmrc).
-      # Minor and patch updates stay within the pinned major. Raise this together with node-version.
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-    groups:
-      dev-tooling:
-        dependency-type: development
-        update-types: [minor, patch]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      actions:
-        patterns: ["*"]
+updates: []
